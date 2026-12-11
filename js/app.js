@@ -450,9 +450,9 @@ function openApplicantForm(id) {
       createdAt: a.createdAt || nowIso(),
     };
     await storePut("applicants", rec);
-    const added = a.id ? await addExtraRoles(ev.target, "applicants", { first: rec.firstName, last: rec.lastName, phone: rec.phone, notes: rec.notes }) : [];
+    const msg = a.id ? await syncRoles(ev.target, "applicants", { first: rec.firstName, last: rec.lastName, phone: rec.phone, notes: rec.notes }) : "ذخیره شد";
     await refreshAll();
-    closeModal(); toast(added.length ? "ذخیره شد · افزوده شد به: " + added.join("، ") : "ذخیره شد"); refreshPeopleViews();
+    closeModal(); toast(msg); refreshPeopleViews();
   });
   if (a.id) $("#mDelete").onclick = () => {
     const hasExams = DATA.exams.some(e => e.applicantId === a.id);
@@ -1128,14 +1128,14 @@ function findTwin(store, name, phone) {
   const p = last10(phone);
   return DATA[store].find(r => p ? last10(r.phone) === p : normQ(nameOfRec(store, r)).trim() === normQ(name).trim());
 }
-// checkboxes for the roles in `stores`; a role the person already has is shown ticked + locked
+// checkboxes for the roles in `stores`; the edited record's own role is locked, other roles it already has are ticked (untick = remove)
 function rolesHtml(stores, rec, fromStore) {
   return `<label>گروه‌ها <span class="small muted">(یک شخص می‌تواند چند نقش داشته باشد)</span></label>
     <div class="roles">${stores.map(st => {
       const label = ROLES.find(r => r[0] === st)[1];
       const has = rec && fromStore !== st && findTwin(st, nameOfRec(fromStore, rec), rec.phone);
       const on = st === fromStore || !!has;
-      return `<label class="role-opt"><input type="checkbox" name="role" value="${st}" ${on ? "checked" : ""} ${fromStore && (st === fromStore || has) ? "disabled" : ""}> ${label}${has ? " <span class='small muted'>(قبلاً هست)</span>" : ""}</label>`;
+      return `<label class="role-opt"><input type="checkbox" name="role" value="${st}" ${on ? "checked" : ""} ${fromStore && st === fromStore ? "disabled" : ""} ${has ? `data-twin="${has.id}"` : ""}> ${label}</label>`;
     }).join("")}</div>`;
 }
 function createRole(store, p) {
@@ -1145,14 +1145,24 @@ function createRole(store, p) {
   }
   return storePut(store, { id: uid(), name: full, phone: p.phone || "", notes: p.notes || "" });
 }
-// add the person to every extra role ticked in `form` (skips roles that already hold the same person)
-async function addExtraRoles(form, fromStore, p) {
-  const added = [];
-  for (const cb of form.querySelectorAll('[name="role"]:checked:not(:disabled)')) {
-    if (cb.value === fromStore || findTwin(cb.value, `${p.first || ""} ${p.last || ""}`.trim(), p.phone)) continue;
-    await createRole(cb.value, p); added.push(ROLES.find(r => r[0] === cb.value)[1]);
+const EXAM_LINK = { applicants: "applicantId", teachers: "teacherId", referrers: "referrerId" };
+// edit form: add the person to every newly ticked role, and remove the roles that were unticked
+// (a role with exams linked to it is kept, so no exam loses its applicant/teacher/referrer)
+async function syncRoles(form, fromStore, p) {
+  const added = [], removed = [], kept = [];
+  for (const cb of form.querySelectorAll('[name="role"]:not(:disabled)')) {
+    const label = ROLES.find(r => r[0] === cb.value)[1], twin = cb.dataset.twin;
+    if (cb.checked && !twin) {
+      if (findTwin(cb.value, `${p.first || ""} ${p.last || ""}`.trim(), p.phone)) continue;
+      await createRole(cb.value, p); added.push(label);
+    } else if (!cb.checked && twin) {
+      const n = DATA.exams.filter(e => e[EXAM_LINK[cb.value]] === twin).length;
+      if (n) { kept.push(`${label} (${n.toLocaleString("fa-IR")} آزمون)`); continue; }
+      await storeDelete(cb.value, twin); removed.push(label);
+    }
   }
-  return added;
+  return "ذخیره شد" + (added.length ? " · افزوده شد: " + added.join("، ") : "") + (removed.length ? " · برداشته شد: " + removed.join("، ") : "")
+    + (kept.length ? " · برداشته نشد چون آزمون دارد: " + kept.join("، ") : "");
 }
 const refreshPeopleViews = () => { renderSettings(); renderTeachers(); renderReferrers(); renderApplicants(); renderDashboard(); };
 
@@ -1237,8 +1247,8 @@ function openPersonForm(store, id) {
     const nm = fd.get("name").trim(), ph = fd.get("phone").trim(), nt = fd.get("notes").trim();
     await storePut(store, { id: rec?.id || uid(), name: nm, phone: ph, notes: nt });
     const sp = PhoneContacts.splitName(nm);
-    const added = id ? await addExtraRoles(ev.target, store, { first: sp.first, last: sp.last, phone: ph, notes: nt }) : [];
-    await refreshAll(); closeModal(); toast(added.length ? "ذخیره شد · افزوده شد به: " + added.join("، ") : "ذخیره شد"); refreshPeopleViews();
+    const msg = id ? await syncRoles(ev.target, store, { first: sp.first, last: sp.last, phone: ph, notes: nt }) : "ذخیره شد";
+    await refreshAll(); closeModal(); toast(msg); refreshPeopleViews();
   });
   if (id) $("#mDelete").onclick = () => confirmDialog(`این ${label} حذف شود؟`, async () => {
     await storeDelete(store, id); await refreshAll(); closeModal(); renderSettings(); renderTeachers(); renderReferrers();
