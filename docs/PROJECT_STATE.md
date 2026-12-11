@@ -24,7 +24,7 @@
 اسکریپت‌ها «کلاسیک» هستند (نه ES module)؛ ترتیب در `index.html`: jalali → datepick → list → contacts → app.
 
 ## مدل داده (IndexedDB، همه با `id`, `updatedAt`, و `deleted` برای حذف نرم)
-- `applicants`: `firstName,lastName,phone,email,passportNumber,birthDateJ,nationality,notes,createdAt`
+- `applicants`: `firstName,lastName` (فارسی، نام اصلی نمایش)`,firstNameEn,lastNameEn` (انگلیسی؛ در فرم‌ها اجباری، فقط وقتی نام فارسی نیست نمایش داده می‌شود)`,phone,email,passportNumber,birthDateJ,nationality,notes,createdAt`
 - `teachers` / `referrers`: `name,phone,notes`
 - `exams`: `applicantId,examType,examDateJ:[y,m,d] شمسی,examTime,status,teacherId,referrerId,amount,result,notes,history[],accountUser,accountPass` (نام کاربری/رمز سایت آزمون، مثل ستون‌های User Name/Password فایل اصلی «All Test»)
 - `examTypes`, `meta` (توکن/آدرس همگام‌سازی، مکان آخرین pull `_srv`).
@@ -54,6 +54,7 @@
 9. جستجوی زنده متقاضی در فرم آزمون (نام/شماره، با ساخت سریع متقاضی جدید) و جستجو در انتخاب آزمونِ بخش پیام‌ها؛ جستجو ارقام فارسی/عربی و «ي/ك» را نرمال می‌کند (`normQ`/`matchQ`).
 10. ایمپورت مخاطبین گوشی بعد از انتخاب، پنجرهٔ تیک نقش‌ها (متقاضی/استاد/معرف، تب جاری پیش‌فرض) نشان می‌دهد و در هر نقش تیک‌خورده می‌سازد؛ شمارهٔ تکراری فقط در همان نقش رد می‌شود (`addContacts` → `importContactsTo`).
 11. در فرم ویرایش شخص، نقش‌های دیگر قابل برداشتن‌اند (تیک را بردار → آن رکورد حذف نرم می‌شود)؛ نقشی که آزمونی به آن وصل است برداشته نمی‌شود و پیام می‌دهد (`syncRoles`). نقش خود همین پرونده قفل است و با دکمهٔ «حذف» برداشته می‌شود.
+12. نام انگلیسی متقاضی (`firstNameEn/lastNameEn`): در فرم متقاضی و «شخص جدید» (اگر متقاضی تیک خورده) اجباری؛ در جستجو، صفحهٔ شخص و Excel. هنگام آوردن از مخاطبین، نامی که فقط حروف لاتین دارد به فیلدهای انگلیسی و بقیه به فارسی می‌رود (`contactNames`). در همگام‌سازی دو ستون آخر شیت Applicants هستند (بعد از `deleted`).
 
 10. نام کاربری و رمز عبور سایت آزمون روی هر آزمون (`accountUser/accountPass`) با دکمهٔ کپی؛ در آزمون جدید از آخرین آزمونِ همان متقاضی و همان نوع پر می‌شود (TOEFL و GRE یک اکانت ETS حساب می‌شوند، `accountKind`). در جستجو (فقط نام کاربری)، صفحهٔ شخص و Excel. در شیت دو ستون آخر Exams هستند (بعد از `deleted`). شمارهٔ نوبت، ETS ID و آدرس را مالک نخواست.
 
