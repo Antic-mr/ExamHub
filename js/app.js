@@ -523,25 +523,46 @@ function importContacts(store) {
   };
   inp.click();
 }
-async function addContacts(store, list) {
-  const key = (p) => toLatinDigits(p || "").replace(/\D/g, "").slice(-10);
-  const have = new Set(DATA[store].map(r => key(r.phone)).filter(Boolean));
-  let added = 0, skipped = 0;
-  for (const c of list) {
-    const ph = c.mobiles[0] || "", k = key(ph);
-    if (!c.name && !ph) continue;
-    if (k && have.has(k)) { skipped++; continue; }
-    if (k) have.add(k);
-    if (store === "applicants") {
-      await storePut("applicants", { id: uid(), firstName: c.first || c.name || ph, lastName: c.last || "", phone: ph, email: "", passportNumber: "", birthDateJ: "", nationality: "", notes: "", createdAt: nowIso() });
-    } else {
-      await storePut(store, { id: uid(), name: c.name || ph, phone: ph, notes: "" });
+// picked contacts -> ask which roles (current tab ticked by default), then add to each ticked role
+function addContacts(store, list) {
+  list = list.filter(c => c.name || c.mobiles[0]);
+  if (!list.length) { toast("مخاطبی انتخاب نشد"); return; }
+  openModal(`
+    <div class="modal-head"><h3>افزودن ${list.length.toLocaleString("fa-IR")} مخاطب</h3><button class="icon-btn" id="mClose">✕</button></div>
+    <form id="importRolesForm">
+      ${rolesHtml(ROLES.map(r => r[0]), null, null).replace(`value="${store}"`, `value="${store}" checked`)}
+      <p class="small muted">${list.slice(0, 5).map(c => esc(c.name || c.mobiles[0])).join("، ")}${list.length > 5 ? " و …" : ""}</p>
+      <div class="modal-actions"><button type="submit" class="btn block">افزودن</button></div>
+    </form>`);
+  $("#mClose").onclick = closeModal;
+  const f = $("#importRolesForm");
+  f.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const roles = new FormData(f).getAll("role");
+    if (!roles.length) { toast("حداقل یک گروه را تیک بزنید"); return; }
+    closeModal();
+    await importContactsTo(roles, list);
+  });
+}
+// a contact whose number is already in a role is skipped for that role only
+async function importContactsTo(roles, list) {
+  const made = {}, dup = {};
+  for (const st of roles) {
+    made[st] = 0; dup[st] = 0;
+    const have = new Set(DATA[st].map(r => last10(r.phone)).filter(Boolean));
+    for (const c of list) {
+      const ph = c.mobiles[0] || "", k = last10(ph);
+      if (k && have.has(k)) { dup[st]++; continue; }
+      if (k) have.add(k);
+      const first = c.first || c.name || ph, last = c.first ? (c.last || "") : "";
+      await createRole(st, { first, last, phone: ph });
+      made[st]++;
     }
-    added++;
   }
   await refreshAll();
   setPeopleTab(activePeopleTab);
-  toast(list.length ? `${added.toLocaleString("fa-IR")} مورد اضافه شد${skipped ? ` (${skipped.toLocaleString("fa-IR")} تکراری ردشد)` : ""}` : "مخاطبی انتخاب نشد");
+  const fa = (n) => n.toLocaleString("fa-IR");
+  toast(roles.map(st => `${ROLE_LABEL[st]}: ${fa(made[st])}${dup[st] ? ` (${fa(dup[st])} تکراری)` : ""}`).join(" · "));
 }
 
 /* ---------------------------------------------------------------------- */
