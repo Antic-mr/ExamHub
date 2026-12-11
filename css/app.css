@@ -222,6 +222,10 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--primary);outline
 .legend-dot.open{background:#0f766e}.legend-dot.past{background:#22c55e}.legend-dot.hold{background:#f59e0b}.legend-dot.bad{background:#e11d48}
 .chip.registered{background:#e0e7ff;color:#3730a3}
 [data-theme="dark"] .chip.registered{background:#31287e66;color:#c7d2fe}
+.chip.voucher{background:#ede9fe;color:#6d28d9}
+.chip.refunded{background:#e7e5e4;color:#57534e}
+[data-theme="dark"] .chip.voucher{background:#4c1d9555;color:#c4b5fd}
+[data-theme="dark"] .chip.refunded{background:#44403c99;color:#d6d3d1}
 
 /* --- ListView (Senfyar-style) --- */
 .page-heading{display:flex;align-items:center;justify-content:space-between;gap:10px}
