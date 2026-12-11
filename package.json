@@ -1,0 +1,15 @@
+{
+  "name": "examhub",
+  "private": true,
+  "description": "ExamHub PWA — dev-only test setup (the app itself needs no build step)",
+  "scripts": {
+    "test": "node --test --test-concurrency=1 \"tests/**/*.test.js\""
+  },
+  "engines": {
+    "node": ">=22.22"
+  },
+  "devDependencies": {
+    "fake-indexeddb": "^6.2.9",
+    "jsdom": "^31.2.0"
+  }
+}
