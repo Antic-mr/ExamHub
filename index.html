@@ -106,7 +106,7 @@
     <div class="card calendar-card">
       <div class="flex-between mb8">
         <button class="btn secondary sm" id="calPrev">ماه قبل</button>
-        <strong id="calTitle">-</strong>
+        <div style="text-align:center"><strong id="calTitle">-</strong><span id="calTitleG"></span></div>
         <button class="btn secondary sm" id="calNext">ماه بعد</button>
       </div>
       <div class="calendar-grid" id="calGrid"></div>
@@ -123,8 +123,8 @@
     <div class="card">
       <h2>فیلتر گزارش</h2>
       <div class="row">
-        <div><label>از تاریخ (شمسی)</label><input id="repFrom" placeholder="1403/01/01"/></div>
-        <div><label>تا تاریخ (شمسی)</label><input id="repTo" placeholder="1403/12/29"/></div>
+        <div><label>از تاریخ</label><div id="repFromBox"></div></div>
+        <div><label>تا تاریخ</label><div id="repToBox"></div></div>
       </div>
       <div class="row">
         <div><label>نوع آزمون</label><select id="repType"><option value="">همه</option></select></div>
@@ -154,7 +154,7 @@
   <section class="view" id="view-messages">
     <div class="card">
       <h2>انتخاب آزمون</h2>
-      <select id="msgExamSelect"><option value="">— یک آزمون انتخاب کنید —</option></select>
+      <input id="msgSearch" type="search" placeholder="جستجوی نام متقاضی یا شماره…" autocomplete="off" style="margin-bottom:6px"><select id="msgExamSelect"><option value="">— یک آزمون انتخاب کنید —</option></select>
     </div>
     <div class="card" id="msgArea" style="display:none">
       <div class="flex-between mb8">
@@ -236,6 +236,7 @@
 <div class="toast" id="toast"></div>
 
 <script src="./js/jalali.js"></script>
+<script src="./js/datepick.js"></script>
 <script src="./js/list.js"></script>
 <script src="./js/contacts.js"></script>
 <script src="./js/app.js"></script>

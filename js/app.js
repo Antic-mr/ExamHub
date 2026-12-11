@@ -24,6 +24,9 @@ function toast(msg) {
   clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove("show"), 2200);
 }
 function fmtMoney(n) { n = Number(n) || 0; return n.toLocaleString("en-US"); }
+// Gregorian "YYYY-MM-DD" for a Jalali [y,m,d]
+function gregStr(j) { try { return DatePick.gregorianOf(j); } catch (_) { return ""; } }
+const dateBothHtml = (j) => j ? `${esc(Jalali.format(...j))} <small class="g" dir="ltr">${gregStr(j)}</small>` : "";
 function todayJalaliStr() { const j = Jalali.fromDate(new Date()); return Jalali.format(...j); }
 
 // Keys upcoming/done/cancelled/rescheduled are unchanged so existing data and sheet rows stay valid.
@@ -45,7 +48,7 @@ const STATUS_ALIASES = { "انجام‌شده": "done", "لغوشده": "cancell
 // kind drives dashboard counts and calendar colours: open = waiting for the exam day, past = exam taken,
 // hold = not decided yet, bad = did not happen.
 const STATUS_KIND = { requested: "hold", registered: "open", upcoming: "open", rescheduled: "open", done: "past", awaiting: "past", success: "past", suspended: "hold", banned: "bad", cancelled: "bad", cancelled_by: "bad" };
-$("#examStatusFilter").insertAdjacentHTML("beforeend", Object.entries(STATUS_LABEL).map(([k, v]) => `<option value="${k}">${v}</option>`).join(""));
+$("#examStatusFilter").insertAdjacentHTML("beforeend", `<option value="__stale">⚠ پیش‌رو با تاریخ گذشته</option>` + Object.entries(STATUS_LABEL).map(([k, v]) => `<option value="${k}">${v}</option>`).join(""));
 $("#repStatus").insertAdjacentHTML("beforeend", Object.entries(STATUS_LABEL).map(([k, v]) => `<option value="${k}">${v}</option>`).join(""));
 
 /* ---------------------------------------------------------------------- */
@@ -168,6 +171,7 @@ async function seedDefaultsIfEmpty() {
 /* ---------------------------------------------------------------------- */
 function openModal(html) {
   $("#modalContent").innerHTML = html;
+  DatePick.wire($("#modalContent"));
   $("#modalOverlay").classList.add("open");
 }
 function closeModal() {
@@ -242,7 +246,11 @@ function isAhead(e) {
   if (!e.examDateJ) return true;
   return jalaliValue(e.examDateJ) >= jalaliValue(Jalali.fromDate(new Date()));
 }
+function overdueFilterValue() { return DATA.exams.some(isStale) ? "__stale" : ""; }
 const isOpen = (e) => STATUS_KIND[e.status] === "open";
+// "open" status (registered / upcoming / rescheduled) but the date has already passed
+const isStale = (e) => isOpen(e) && !!e.examDateJ && !isAhead(e);
+const chipHtml = (e) => `<span class="chip ${e.status}${isStale(e) ? " stale" : ""}">${esc(STATUS_LABEL[e.status] || e.status)}${isStale(e) ? " ⚠ تاریخ گذشته" : ""}</span>`;
 
 function suspiciousDateExams() {
   const y = Jalali.fromDate(new Date())[0];
@@ -251,7 +259,7 @@ function suspiciousDateExams() {
 function renderDashboard() {
   $("#statApplicants").textContent = DATA.applicants.length;
   $("#statUpcoming").textContent = DATA.exams.filter(e => isOpen(e) && isAhead(e)).length;
-  const overdue = DATA.exams.filter(e => isOpen(e) && !isAhead(e)).length;
+  const overdue = DATA.exams.filter(isStale).length;
   const note = $("#overdueNote");
   const odd = suspiciousDateExams().length;
   note.style.display = overdue || odd ? "block" : "none";
@@ -288,9 +296,9 @@ function renderExamRows(list) {
     return `<div class="list-item" data-open-exam="${e.id}">
       <div class="main">
         <div class="title">${esc(applicantName(a))} — ${esc(e.examType || "")}</div>
-        <div class="sub">${e.examDateJ ? esc(Jalali.format(...e.examDateJ)) : "بدون تاریخ"} ${e.examTime ? "ساعت " + esc(e.examTime) : ""}</div>
+        <div class="sub">${e.examDateJ ? dateBothHtml(e.examDateJ) : "بدون تاریخ"} ${e.examTime ? "ساعت " + esc(e.examTime) : ""}</div>
       </div>
-      <span class="chip ${e.status}">${STATUS_LABEL[e.status] || e.status}</span>
+      ${chipHtml(e)}
     </div>`;
   }).join("");
 }
@@ -320,7 +328,8 @@ document.addEventListener("click", (e) => {
 const examCountBy = (key, id) => DATA.exams.filter(e => e[key] === id).length;
 const dashIfEmpty = (v) => (v === "" || v == null ? "" : esc(v));
 const countLabel = (n, unit) => `${n.toLocaleString("fa-IR")} ${unit}`;
-const matchQ = (q, ...vals) => !q || vals.some(v => String(v || "").toLowerCase().includes(q));
+const normQ = (v) => toLatinDigits(String(v ?? "")).toLowerCase().replace(/ي/g, "ی").replace(/ك/g, "ک").replace(/\u200c/g, " ");
+const matchQ = (q, ...vals) => { q = normQ(q).trim(); return !q || vals.some(v => normQ(v).includes(q)); };
 
 const applicantsView = ListView($("#applicantsList"), {
   defaultSort: { key: "name", dir: "asc" },
@@ -344,7 +353,7 @@ function renderApplicants() {
   $("#applicantCount").textContent = countLabel(n, "نفر");
 }
 $("#searchApplicant").addEventListener("input", () => { applicantsView.resetPaging(); renderApplicants(); });
-$("#btnAddApplicantPage").addEventListener("click", () => openApplicantForm(null));
+$("#btnAddApplicantPage").addEventListener("click", () => openNewPerson("applicants"));
 
 function simplePeopleView(el, store, searchSel, countSel, unit, examKey, editAttr, label) {
   const view = ListView(el, {
@@ -368,8 +377,8 @@ function simplePeopleView(el, store, searchSel, countSel, unit, examKey, editAtt
 }
 const renderTeachers = simplePeopleView($("#teachersList"), "teachers", "#searchTeacher", "#teacherCount", "استاد", "teacherId", "data-open-teacher", "استاد");
 const renderReferrers = simplePeopleView($("#referrersPeopleList"), "referrers", "#searchReferrer", "#referrerCount", "معرف", "referrerId", "data-open-referrer", "معرف");
-$("#btnAddTeacherPage").addEventListener("click", () => openPersonForm("teachers"));
-$("#btnAddReferrerPage").addEventListener("click", () => openPersonForm("referrers"));
+$("#btnAddTeacherPage").addEventListener("click", () => openNewPerson("teachers"));
+$("#btnAddReferrerPage").addEventListener("click", () => openNewPerson("referrers"));
 
 let activePeopleTab = "applicants";
 function setPeopleTab(name) {
@@ -403,10 +412,11 @@ function applicantFormHtml(a = {}) {
       </div>
       <div class="row">
         <div><label>شماره پاسپورت</label><input name="passportNumber" value="${esc(a.passportNumber||"")}"></div>
-        <div><label>تاریخ تولد (شمسی)</label><input name="birthDateJ" placeholder="1370/05/12" value="${esc(a.birthDateJ||"")}"></div>
+        <div><label>تاریخ تولد (شمسی / میلادی)</label>${DatePick.html("birthDateJ", a.birthDateJ || "", {placeholder: "1370/05/12"})}</div>
       </div>
       <label>ملیت / کشور</label><input name="nationality" value="${esc(a.nationality||"")}">
       <label>توضیحات</label><textarea name="notes">${esc(a.notes||"")}</textarea>
+      ${a.id ? rolesHtml(ROLES.map(r => r[0]), a, "applicants") : ""}
       <div class="modal-actions">
         <button type="submit" class="btn block">ذخیره</button>
         ${a.id ? `<button type="button" class="btn danger block" id="mDelete">حذف</button>` : ""}
@@ -440,8 +450,9 @@ function openApplicantForm(id) {
       createdAt: a.createdAt || nowIso(),
     };
     await storePut("applicants", rec);
+    const added = a.id ? await addExtraRoles(ev.target, "applicants", { first: rec.firstName, last: rec.lastName, phone: rec.phone, notes: rec.notes }) : [];
     await refreshAll();
-    closeModal(); toast("ذخیره شد"); renderApplicants(); renderDashboard();
+    closeModal(); toast(added.length ? "ذخیره شد · افزوده شد به: " + added.join("، ") : "ذخیره شد"); refreshPeopleViews();
   });
   if (a.id) $("#mDelete").onclick = () => {
     const hasExams = DATA.exams.some(e => e.applicantId === a.id);
@@ -542,8 +553,8 @@ const ROLE_LABEL = { applicants: "متقاضی", teachers: "استاد", referre
 const getPerson = (store, id) => DATA[store].find(x => x.id === id);
 const examTime = (e) => (e.examDateJ ? examSortKey(e) : -1);
 const latestExam = (list) => [...list].sort((a, b) => examTime(b) - examTime(a))[0];
-const examDateText = (e) => (e.examDateJ ? Jalali.format(...e.examDateJ) : "بدون تاریخ") + (e.examTime ? " · " + e.examTime : "");
-const statusChip = (e) => `<span class="chip ${e.status}">${esc(STATUS_LABEL[e.status] || e.status)}</span>`;
+const examDateText = (e) => (e.examDateJ ? Jalali.format(...e.examDateJ) + " (" + gregStr(e.examDateJ) + ")" : "بدون تاریخ") + (e.examTime ? " · " + e.examTime : "");
+const statusChip = chipHtml;
 const personLink = (store, id, name) => name ? `<a class="plink" data-open-${store === "teachers" ? "teacher" : "referrer"}="${id}">${esc(name)}</a>` : "";
 
 function openPersonPage(store, id) {
@@ -678,15 +689,15 @@ const examsView = ListView($("#examsList"), {
     const q = ($("#searchExam").value || "").trim().toLowerCase();
     const st = $("#examStatusFilter").value, tp = $("#examTypeFilter").value.toLowerCase();
     return DATA.exams.filter(e =>
-      (!st || e.status === st) && (!tp || (e.examType || "").trim().toLowerCase() === tp) &&
+      (!st || (st === "__stale" ? isStale(e) : e.status === st)) && (!tp || (e.examType || "").trim().toLowerCase() === tp) &&
       matchQ(q, applicantName(getApplicant(e.applicantId)), getTeacher(e.teacherId)?.name, getReferrer(e.referrerId)?.name, e.result, e.notes));
   },
   columns: [
     { key: "applicant", label: "متقاضی", primary: true, sort: (e) => applicantName(getApplicant(e.applicantId)), render: (e) => `<strong>${esc(applicantName(getApplicant(e.applicantId)))}</strong>` },
     { key: "type", label: "آزمون", sort: (e) => e.examType || "", render: (e) => dashIfEmpty(e.examType) },
-    { key: "date", label: "تاریخ", sort: (e) => examSortKey(e), render: (e) => e.examDateJ ? esc(Jalali.format(...e.examDateJ)) : "" },
+    { key: "date", label: "تاریخ", sort: (e) => examSortKey(e), render: (e) => dateBothHtml(e.examDateJ) },
     { key: "time", label: "ساعت", sort: (e) => e.examTime || "", render: (e) => dashIfEmpty(e.examTime) },
-    { key: "status", label: "وضعیت", badge: true, sort: (e) => STATUS_ORDER.indexOf(e.status), render: (e) => `<span class="chip ${e.status}">${esc(STATUS_LABEL[e.status] || e.status)}</span>` },
+    { key: "status", label: "وضعیت", badge: true, sort: (e) => STATUS_ORDER.indexOf(e.status), render: chipHtml },
     { key: "teacher", label: "استاد", sort: (e) => getTeacher(e.teacherId)?.name || "", render: (e) => dashIfEmpty(getTeacher(e.teacherId)?.name) },
     { key: "referrer", label: "معرف", sort: (e) => getReferrer(e.referrerId)?.name || "", render: (e) => dashIfEmpty(getReferrer(e.referrerId)?.name) },
     { key: "amount", label: "مبلغ (تومان)", sort: (e) => Number(e.amount) || 0, render: (e) => Number(e.amount) ? fmtMoney(e.amount) : "" },
@@ -705,6 +716,45 @@ $("#examTypeFilter").addEventListener("change", () => { examsView.resetPaging();
 $("#btnAddExamPage").addEventListener("click", () => openExamForm(null));
 $("#examStatusFilter").addEventListener("change", renderExams);
 
+function applicantPickerHtml(selectedId) {
+  const a = selectedId ? getApplicant(selectedId) : null;
+  return `<div class="ap" data-ap>
+    <input type="hidden" name="applicantId" value="${esc(selectedId || "")}">
+    <input class="ap-q" type="search" autocomplete="off" placeholder="جستجوی نام یا شماره تلفن…" value="${esc(a ? applicantName(a) : "")}">
+    <div class="ap-list" hidden></div>
+  </div>`;
+}
+function wireApplicantPicker(root) {
+  const box = root.querySelector("[data-ap]"); if (!box) return;
+  const hid = box.querySelector('[name="applicantId"]'), q = box.querySelector(".ap-q"), list = box.querySelector(".ap-list");
+  let chosenName = q.value;
+  const choose = (id, name) => { hid.value = id; q.value = name; chosenName = name; list.hidden = true; q.classList.add("picked"); };
+  const draw = () => {
+    const term = q.value.trim();
+    const found = DATA.applicants.filter(a => matchQ(term, applicantName(a), a.phone))
+      .sort((x, y) => applicantName(x).localeCompare(applicantName(y), "fa")).slice(0, 8);
+    let h = found.map(a => `<button type="button" class="ap-item" data-id="${a.id}"><b>${esc(applicantName(a))}</b><small dir="ltr">${esc(a.phone || "")}</small></button>`).join("");
+    if (term && !found.some(a => normQ(applicantName(a)) === normQ(term)))
+      h += `<button type="button" class="ap-item ap-new" data-new="1">➕ ساخت متقاضی جدید «${esc(term)}»</button>`;
+    if (!h) h = `<div class="empty">متقاضی‌ای ثبت نشده.</div>`;
+    list.innerHTML = h; list.hidden = false;
+  };
+  q.addEventListener("focus", () => { if (q.value === chosenName && hid.value) q.select(); else draw(); });
+  q.addEventListener("input", () => { if (q.value !== chosenName) { hid.value = ""; q.classList.remove("picked"); } draw(); });
+  list.addEventListener("mousedown", (ev) => ev.preventDefault()); // keep focus while tapping
+  list.addEventListener("click", async (ev) => {
+    const t = ev.target.closest("button"); if (!t) return;
+    if (t.dataset.id) { const a = getApplicant(t.dataset.id); choose(a.id, applicantName(a)); }
+    else if (t.dataset.new) {
+      const nm = PhoneContacts.splitName(q.value.trim());
+      const rec = { id: uid(), firstName: nm.first, lastName: nm.last, phone: "", createdAt: nowIso() };
+      await storePut("applicants", rec); await refreshAll();
+      choose(rec.id, applicantName(rec)); toast("متقاضی جدید ساخته شد");
+    }
+  });
+  q.addEventListener("blur", () => { setTimeout(() => { list.hidden = true; }, 120); });
+  if (hid.value) q.classList.add("picked");
+}
 function applicantOptions(selectedId) {
   return DATA.applicants
     .sort((a,b)=>applicantName(a).localeCompare(applicantName(b),"fa"))
@@ -732,7 +782,7 @@ function examFormHtml(e = {}, fixedApplicantId) {
       <label>متقاضی</label>
       ${fixedApplicantId
         ? `<input type="hidden" name="applicantId" value="${fixedApplicantId}"><input disabled value="${esc(applicantName(getApplicant(fixedApplicantId)))}">`
-        : `<select name="applicantId" required><option value="">انتخاب کنید</option>${applicantOptions(e.applicantId)}</select>`}
+        : applicantPickerHtml(e.applicantId)}
       <div class="row">
         <div><label>نوع آزمون</label><select name="examType">${examTypeOptions(e.examType)}</select></div>
         <div><label>وضعیت</label><select name="status">
@@ -740,7 +790,7 @@ function examFormHtml(e = {}, fixedApplicantId) {
         </select></div>
       </div>
       <div class="row">
-        <div><label>تاریخ آزمون (شمسی)</label><input name="examDateJStr" placeholder="1403/08/20" value="${esc(dateStr)}"></div>
+        <div><label>تاریخ آزمون (شمسی / میلادی)</label>${DatePick.html("examDateJStr", dateStr)}</div>
         <div><label>ساعت</label><input name="examTime" type="time" value="${esc(e.examTime||"")}"></div>
       </div>
       <div class="row">
@@ -761,6 +811,7 @@ function openExamForm(id, fixedApplicantId, defaults) {
   const e = id ? DATA.exams.find(x => x.id === id) || {} : { ...(defaults || {}) };
   openModal(examFormHtml(e, fixedApplicantId));
   $("#mClose").onclick = closeModal;
+  wireApplicantPicker($("#examForm"));
   $("#examForm").addEventListener("submit", async (ev) => {
     ev.preventDefault();
     const fd = new FormData(ev.target);
@@ -789,7 +840,10 @@ function openExamForm(id, fixedApplicantId, defaults) {
       rec.history.push({ at: nowIso(), previousDate: prevDate });
       if (rec.status === "upcoming" || rec.status === "registered") rec.status = "rescheduled";
     }
-    if (!rec.applicantId) { toast("لطفاً متقاضی را انتخاب کنید"); return; }
+    if (!rec.applicantId) { toast("لطفاً متقاضی را انتخاب کنید (از لیست جستجو انتخاب کن)"); return; }
+    // open status with an already-past date: offer to mark it as taken (only when status/date was just touched)
+    if (isStale(rec) && (!e.id || e.status !== rec.status || prevDate !== Jalali.format(...parsed)) &&
+        confirm("تاریخ این آزمون گذشته است. وضعیت به «آزمون داده» تغییر کند؟\n(انصراف = همان وضعیت فعلی بماند)")) rec.status = "done";
     await storePut("exams", rec);
     await refreshAll();
     closeModal(); toast("ذخیره شد");
@@ -822,6 +876,11 @@ function renderCalendar() {
   else if (calSelectedDay > daysInMonth) calSelectedDay = daysInMonth;
   $("#calTitle").textContent = `${Jalali.MONTH_NAMES[calJM-1]} ${String(calJY).replace(/\d/g, d => "۰۱۲۳۴۵۶۷۸۹"[d])}`;
   const firstOfMonthDate = Jalali.toDate(calJY, calJM, 1);
+  const lastOfMonthDate = Jalali.toDate(calJY, calJM, daysInMonth);
+  const GM = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+  $("#calTitleG").textContent = firstOfMonthDate.getMonth() === lastOfMonthDate.getMonth()
+    ? `${GM[firstOfMonthDate.getMonth()]} ${firstOfMonthDate.getFullYear()}`
+    : `${GM[firstOfMonthDate.getMonth()]} – ${GM[lastOfMonthDate.getMonth()]} ${lastOfMonthDate.getFullYear()}`;
   const leading = (firstOfMonthDate.getDay() + 1) % 7;
   const examsByDay = {};
   DATA.exams.forEach(e => {
@@ -842,7 +901,7 @@ function renderCalendar() {
     const kinds = list.map(e => STATUS_KIND[e.status] || "open");
     const colorClass = !hasAny ? "" : kinds.every(k => k === "bad") ? "bad" : kinds.includes("open") ? "open" : kinds.includes("hold") ? "hold" : "past";
     html += `<button type="button" class="day ${isToday?"today":""} ${hasAny?"has-exam":""} ${calSelectedDay===d?"selected":""}" data-day="${d}" aria-label="${d} ${list.length ? "، " + list.length + " آزمون" : ""}">
-      <span>${d.toLocaleString("fa-IR")}</span>${hasAny ? `<span class="dot ${colorClass}" style="background:${{open:"#0f766e",past:"#22c55e",hold:"#f59e0b",bad:"#e11d48"}[colorClass]}"></span>` : ""}
+      <span>${d.toLocaleString("fa-IR")}</span><small dir="ltr">${new Date(firstOfMonthDate.getFullYear(), firstOfMonthDate.getMonth(), firstOfMonthDate.getDate() + d - 1).getDate()}</small>${hasAny ? `<span class="dot ${colorClass}" style="background:${{open:"#0f766e",past:"#22c55e",hold:"#f59e0b",bad:"#e11d48"}[colorClass]}"></span>` : ""}
     </button>`;
   }
   $("#calGrid").innerHTML = html;
@@ -852,7 +911,8 @@ function renderCalendar() {
   }));
   const selected = examsByDay[calSelectedDay] || [];
   const dateLabel = `${calSelectedDay.toLocaleString("fa-IR")} ${Jalali.MONTH_NAMES[calJM-1]} ${String(calJY).replace(/\d/g, d => "۰۱۲۳۴۵۶۷۸۹"[d])}`;
-  $("#calSelectedTitle").textContent = dateLabel;
+  const selG = new Date(firstOfMonthDate.getFullYear(), firstOfMonthDate.getMonth(), firstOfMonthDate.getDate() + calSelectedDay - 1);
+  $("#calSelectedTitle").innerHTML = `${esc(dateLabel)} · <bdi dir="ltr">${selG.getFullYear()}-${String(selG.getMonth()+1).padStart(2,"0")}-${String(selG.getDate()).padStart(2,"0")}</bdi>`;
   $("#calSelectedCount").textContent = `${selected.length.toLocaleString("fa-IR")} آزمون`;
   selected.sort((x,y) => examSortKey(x)-examSortKey(y));
   $("#calDayExams").innerHTML = selected.length ? renderExamRows(selected) : `<div class="empty">برای این روز آزمونی ثبت نشده است.</div>`;
@@ -863,6 +923,9 @@ $("#calNext").addEventListener("click", () => { calJM++; if (calJM>12){calJM=1;c
 /* ---------------------------------------------------------------------- */
 /* REPORTS                                                                 */
 /* ---------------------------------------------------------------------- */
+$("#repFromBox").innerHTML = DatePick.html("repFromJ", "", { id: "repFrom", placeholder: "1405/01/01" });
+$("#repToBox").innerHTML = DatePick.html("repToJ", "", { id: "repTo", placeholder: "1405/12/29" });
+DatePick.wire(document);
 function renderReportsSetup() {
   $("#repType").innerHTML = `<option value="">همه</option>` + DATA.examTypes.map(t=>`<option value="${esc(t.name)}">${esc(t.name)}</option>`).join("");
   $("#repTeacher").innerHTML = `<option value="">همه</option>` + DATA.teachers.map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join("");
@@ -886,11 +949,12 @@ function runReport() {
   lastReportRows = list;
   const totalAmount = list.reduce((s,e)=>s+(Number(e.amount)||0),0);
   $("#reportSummary").textContent = `تعداد: ${list.length} | مجموع دریافتی: ${fmtMoney(totalAmount)} تومان`;
-  $("#reportTable thead").innerHTML = `<tr><th>متقاضی</th><th>نوع</th><th>تاریخ</th><th>وضعیت</th><th>استاد</th><th>معرف</th><th>مبلغ</th><th>نتیجه</th></tr>`;
+  $("#reportTable thead").innerHTML = `<tr><th>متقاضی</th><th>نوع</th><th>تاریخ شمسی</th><th>تاریخ میلادی</th><th>وضعیت</th><th>استاد</th><th>معرف</th><th>مبلغ</th><th>نتیجه</th></tr>`;
   $("#reportTable tbody").innerHTML = list.map(e => `<tr>
     <td>${esc(applicantName(getApplicant(e.applicantId)))}</td>
     <td>${esc(e.examType||"")}</td>
     <td>${e.examDateJ?esc(Jalali.format(...e.examDateJ)):""}</td>
+    <td dir="ltr">${e.examDateJ?gregStr(e.examDateJ):""}</td>
     <td>${STATUS_LABEL[e.status]||""}</td>
     <td>${esc(getTeacher(e.teacherId)?.name||"")}</td>
     <td>${esc(getReferrer(e.referrerId)?.name||"")}</td>
@@ -915,7 +979,8 @@ $("#btnExportExcel").addEventListener("click", async () => {
   const rows = lastReportRows.map(e => ({
     "متقاضی": applicantName(getApplicant(e.applicantId)),
     "نوع آزمون": e.examType || "",
-    "تاریخ": e.examDateJ ? Jalali.format(...e.examDateJ) : "",
+    "تاریخ شمسی": e.examDateJ ? Jalali.format(...e.examDateJ) : "",
+    "تاریخ میلادی": e.examDateJ ? gregStr(e.examDateJ) : "",
     "وضعیت": STATUS_LABEL[e.status] || "",
     "استاد": getTeacher(e.teacherId)?.name || "",
     "معرف": getReferrer(e.referrerId)?.name || "",
@@ -946,14 +1011,18 @@ $("#btnExportExcel").addEventListener("click", async () => {
 /* TELEGRAM MESSAGE TEMPLATES                                             */
 /* ---------------------------------------------------------------------- */
 function renderMessagesSetup() {
-  const list = [...DATA.exams].sort((a,b)=>examSortKey(b)-examSortKey(a));
-  $("#msgExamSelect").innerHTML = `<option value="">— یک آزمون انتخاب کنید —</option>` + list.map(e => {
+  const q = ($("#msgSearch")?.value || "").trim();
+  const list = [...DATA.exams].sort((a,b)=>examSortKey(b)-examSortKey(a))
+    .filter(e => matchQ(q, applicantName(getApplicant(e.applicantId)), getApplicant(e.applicantId)?.phone, e.examType, getTeacher(e.teacherId)?.name));
+  const keep = $("#msgExamSelect").value;
+  $("#msgExamSelect").innerHTML = `<option value="">— یک آزمون انتخاب کنید${q ? ` (${list.length.toLocaleString("fa-IR")} نتیجه)` : ""} —</option>` + list.map(e => {
     const a = getApplicant(e.applicantId);
     const dateStr = e.examDateJ ? Jalali.format(...e.examDateJ) : "بدون تاریخ";
     return `<option value="${e.id}">${esc(applicantName(a))} — ${esc(e.examType||"")} — ${esc(dateStr)}</option>`;
   }).join("");
-  $("#msgArea").style.display = "none";
+  if (keep && list.some(e => e.id === keep)) $("#msgExamSelect").value = keep; else $("#msgArea").style.display = "none";
 }
+$("#msgSearch")?.addEventListener("input", renderMessagesSetup);
 $("#msgExamSelect").addEventListener("change", (ev) => {
   const id = ev.target.value;
   if (!id) { $("#msgArea").style.display = "none"; return; }
@@ -961,7 +1030,7 @@ $("#msgExamSelect").addEventListener("change", (ev) => {
   const a = getApplicant(e.applicantId);
   const t = getTeacher(e.teacherId);
   const r = getReferrer(e.referrerId);
-  const dateStr = e.examDateJ ? Jalali.format(...e.examDateJ) : "هنوز مشخص نشده";
+  const dateStr = e.examDateJ ? `${Jalali.format(...e.examDateJ)} (${gregStr(e.examDateJ)})` : "هنوز مشخص نشده";
   const timeStr = e.examTime || "";
   const resultLine = e.result ? `\nنتیجه: ${e.result}` : "";
 
@@ -1030,6 +1099,95 @@ document.addEventListener("click", (e) => {
     });
   }
 });
+/* ---- roles: one person can be applicant + teacher + referrer ---- */
+const ROLES = [["applicants", "متقاضی"], ["teachers", "استاد"], ["referrers", "معرف"]];
+const last10 = (p) => toLatinDigits(String(p || "")).replace(/\D/g, "").slice(-10);
+const nameOfRec = (store, r) => store === "applicants" ? applicantName(r) : (r.name || "");
+function findTwin(store, name, phone) {
+  const p = last10(phone);
+  return DATA[store].find(r => p ? last10(r.phone) === p : normQ(nameOfRec(store, r)).trim() === normQ(name).trim());
+}
+// checkboxes for the roles in `stores`; a role the person already has is shown ticked + locked
+function rolesHtml(stores, rec, fromStore) {
+  return `<label>گروه‌ها <span class="small muted">(یک شخص می‌تواند چند نقش داشته باشد)</span></label>
+    <div class="roles">${stores.map(st => {
+      const label = ROLES.find(r => r[0] === st)[1];
+      const has = rec && fromStore !== st && findTwin(st, nameOfRec(fromStore, rec), rec.phone);
+      const on = st === fromStore || !!has;
+      return `<label class="role-opt"><input type="checkbox" name="role" value="${st}" ${on ? "checked" : ""} ${fromStore && (st === fromStore || has) ? "disabled" : ""}> ${label}${has ? " <span class='small muted'>(قبلاً هست)</span>" : ""}</label>`;
+    }).join("")}</div>`;
+}
+function createRole(store, p) {
+  const full = `${p.first || ""} ${p.last || ""}`.trim();
+  if (store === "applicants") {
+    return storePut("applicants", { id: uid(), firstName: p.first || "", lastName: p.last || "", phone: p.phone || "", email: p.email || "", passportNumber: p.passportNumber || "", birthDateJ: p.birthDateJ || "", nationality: p.nationality || "", notes: p.notes || "", createdAt: nowIso() });
+  }
+  return storePut(store, { id: uid(), name: full, phone: p.phone || "", notes: p.notes || "" });
+}
+// add the person to every extra role ticked in `form` (skips roles that already hold the same person)
+async function addExtraRoles(form, fromStore, p) {
+  const added = [];
+  for (const cb of form.querySelectorAll('[name="role"]:checked:not(:disabled)')) {
+    if (cb.value === fromStore || findTwin(cb.value, `${p.first || ""} ${p.last || ""}`.trim(), p.phone)) continue;
+    await createRole(cb.value, p); added.push(ROLES.find(r => r[0] === cb.value)[1]);
+  }
+  return added;
+}
+const refreshPeopleViews = () => { renderSettings(); renderTeachers(); renderReferrers(); renderApplicants(); renderDashboard(); };
+
+function openNewPerson(defaultStore) {
+  openModal(`
+    <div class="modal-head"><h3>شخص جدید</h3><button class="icon-btn" id="mClose">✕</button></div>
+    ${contactBarHtml()}
+    <form id="newPersonForm">
+      <div class="row">
+        <div><label>نام</label><input name="first" required></div>
+        <div><label>نام خانوادگی</label><input name="last"></div>
+      </div>
+      <label>شماره تماس</label><input name="phone" inputmode="tel">
+      ${rolesHtml(ROLES.map(r => r[0]), null, null).replace(`value="${defaultStore}"`, `value="${defaultStore}" checked`)}
+      <div id="appExtra" ${defaultStore === "applicants" ? "" : "hidden"}>
+        <div class="row">
+          <div><label>ایمیل</label><input name="email" type="email"></div>
+          <div><label>شماره پاسپورت</label><input name="passportNumber"></div>
+        </div>
+        <div class="row">
+          <div><label>تاریخ تولد (شمسی / میلادی)</label>${DatePick.html("birthDateJ", "", { placeholder: "1370/05/12" })}</div>
+          <div><label>ملیت / کشور</label><input name="nationality"></div>
+        </div>
+      </div>
+      <label>توضیحات</label><textarea name="notes"></textarea>
+      <div class="modal-actions"><button type="submit" class="btn block">ذخیره</button></div>
+    </form>`);
+  $("#mClose").onclick = closeModal;
+  const f = $("#newPersonForm");
+  const syncExtra = () => { $("#appExtra").hidden = !f.querySelector('[name="role"][value="applicants"]').checked; };
+  f.querySelectorAll('[name="role"]').forEach(c => c.addEventListener("change", syncExtra));
+  wireContactBar((c) => {
+    f.querySelector('[name="first"]').value = c.first || c.name || "";
+    f.querySelector('[name="last"]').value = c.last || "";
+    f.querySelector('[name="phone"]').value = c.mobiles[0] || "";
+  });
+  f.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const fd = new FormData(f);
+    const roles = fd.getAll("role");
+    if (!roles.length) { toast("حداقل یک گروه را تیک بزنید"); return; }
+    const p = { first: fd.get("first").trim(), last: (fd.get("last") || "").trim(), phone: fd.get("phone").trim(), email: (fd.get("email") || "").trim(),
+      passportNumber: (fd.get("passportNumber") || "").trim(), birthDateJ: (fd.get("birthDateJ") || "").trim(), nationality: (fd.get("nationality") || "").trim(), notes: fd.get("notes").trim() };
+    const full = `${p.first} ${p.last}`.trim();
+    const made = [], dup = [];
+    for (const st of roles) {
+      const label = ROLES.find(r => r[0] === st)[1];
+      if (p.phone && findTwin(st, full, p.phone)) { dup.push(label); continue; }
+      await createRole(st, p); made.push(label);
+    }
+    if (!made.length) { toast(`این شماره قبلاً در گروه ${dup.join("، ")} ثبت شده است`); return; }
+    await refreshAll(); closeModal(); refreshPeopleViews();
+    toast("ذخیره شد: " + made.join(" + ") + (dup.length ? ` (در ${dup.join("، ")} از قبل بود)` : ""));
+  });
+}
+
 function openPersonForm(store, id) {
   const label = store === "teachers" ? "استاد" : "معرف";
   const rec = id ? DATA[store].find(x => x.id === id) : {};
@@ -1040,6 +1198,7 @@ function openPersonForm(store, id) {
       <label>نام</label><input name="name" required value="${esc(rec?.name||"")}">
       <label>شماره تماس</label><input name="phone" value="${esc(rec?.phone||"")}">
       <label>توضیحات</label><textarea name="notes">${esc(rec?.notes||"")}</textarea>
+      ${id ? rolesHtml(ROLES.map(r => r[0]), rec, store) : ""}
       <div class="modal-actions">
         <button type="submit" class="btn block">ذخیره</button>
         ${id ? `<button type="button" class="btn danger block" id="mDelete">حذف</button>` : ""}
@@ -1054,8 +1213,11 @@ function openPersonForm(store, id) {
   $("#personForm").addEventListener("submit", async (ev) => {
     ev.preventDefault();
     const fd = new FormData(ev.target);
-    await storePut(store, { id: rec?.id || uid(), name: fd.get("name").trim(), phone: fd.get("phone").trim(), notes: fd.get("notes").trim() });
-    await refreshAll(); closeModal(); toast("ذخیره شد"); renderSettings(); renderTeachers(); renderReferrers();
+    const nm = fd.get("name").trim(), ph = fd.get("phone").trim(), nt = fd.get("notes").trim();
+    await storePut(store, { id: rec?.id || uid(), name: nm, phone: ph, notes: nt });
+    const sp = PhoneContacts.splitName(nm);
+    const added = id ? await addExtraRoles(ev.target, store, { first: sp.first, last: sp.last, phone: ph, notes: nt }) : [];
+    await refreshAll(); closeModal(); toast(added.length ? "ذخیره شد · افزوده شد به: " + added.join("، ") : "ذخیره شد"); refreshPeopleViews();
   });
   if (id) $("#mDelete").onclick = () => confirmDialog(`این ${label} حذف شود؟`, async () => {
     await storeDelete(store, id); await refreshAll(); closeModal(); renderSettings(); renderTeachers(); renderReferrers();
@@ -1352,7 +1514,7 @@ $("#btnSync").addEventListener("click", () => {
   if (!syncCfg) { showView("settings"); toast("برای همگام‌سازی، آدرس و توکن را در تنظیمات وارد کنید"); return; }
   syncNow();
 });
-$("#overdueNote").addEventListener("click", () => { $("#examStatusFilter").value = "upcoming"; showView("exams"); });
+$("#overdueNote").addEventListener("click", () => { $("#examStatusFilter").value = overdueFilterValue(); showView("exams"); });
 window.addEventListener("online", () => syncNow());
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible" && syncCfg && Date.now() - syncInfo.lastOkAt > 60000) syncNow();
@@ -1370,11 +1532,9 @@ $("#btnFab").addEventListener("click", () => {
   }
   const active = $(".tab-btn.active")?.dataset.view;
   if (active === "people") {
-    if (activePeopleTab === "teachers") openPersonForm("teachers");
-    else if (activePeopleTab === "referrers") openPersonForm("referrers");
-    else openApplicantForm(null);
+    openNewPerson(activePeopleTab);
   } else if (active === "exams") openExamForm(null);
-  else openApplicantForm(null);
+  else openNewPerson("applicants");
 });
 
 /* ---------------------------------------------------------------------- */

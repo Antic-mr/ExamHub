@@ -274,3 +274,43 @@ a.plink{color:var(--primary);cursor:pointer;text-decoration:underline;text-under
 #personPage .list-item{border-bottom:1px solid var(--border);padding:10px 4px;gap:10px;align-items:center}
 .pp-sel{width:20px;height:20px;flex:0 0 auto}
 #ppReassign{margin:6px 0 8px}
+
+/* date picker: Jalali + Gregorian */
+.dp{position:relative}
+.dp-row{display:flex;gap:6px;align-items:center}
+.dp-row .dp-j{flex:1;min-width:0;direction:ltr;text-align:right}
+.dp-row .dp-open{padding:8px 12px;font-size:16px;flex:none}
+.dp-g{display:flex;gap:6px;align-items:center;margin-top:4px;font-size:12px;color:var(--muted)}
+.dp-g .dp-gin{flex:1;min-width:0;padding:6px 8px;font-size:13px}
+.dp-pop{margin-top:6px;border:1px solid var(--border);border-radius:var(--radius);padding:8px;background:var(--surface)}
+.dp-pop[hidden]{display:none}
+.dp-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+.dp-title{display:flex;flex-direction:column;align-items:center;line-height:1.3}
+.dp-title small{font-size:11px;color:var(--muted)}
+.dp-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;text-align:center}
+.dp-grid .dow{font-size:11px;color:var(--muted);padding:2px 0}
+.dp-day{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;padding:3px 0;min-height:38px;border:1px solid transparent;border-radius:9px;background:transparent;color:var(--text);cursor:pointer;font-family:inherit}
+.dp-day b{font-size:13px;font-weight:700}
+.dp-day small{font-size:9px;color:var(--muted);line-height:1}
+.dp-day.today{border-color:var(--primary)}
+.dp-day.sel{background:var(--primary);color:#fff}
+.dp-day.sel small{color:#fff}
+.dp-foot{display:flex;gap:6px;margin-top:6px}
+.dp-foot .btn{flex:1;padding:6px}
+/* calendar: Gregorian day under the Jalali one */
+.calendar-grid .day small{display:block;font-size:8px;font-weight:400;opacity:.65;line-height:1}
+#calTitleG{display:block;font-size:11px;font-weight:400;color:var(--muted)}
+
+/* stale open exams + live applicant picker */
+.chip.stale{background:#fef3c7!important;color:#b45309!important;border:1px solid #f59e0b}
+.ap{position:relative}
+.ap-q.picked{border-color:var(--primary);font-weight:700}
+.ap-list{position:absolute;z-index:30;inset-inline:0;top:100%;margin-top:2px;max-height:260px;overflow:auto;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow)}
+.ap-list[hidden]{display:none}
+.ap-item{display:flex;width:100%;justify-content:space-between;gap:8px;align-items:center;padding:10px 12px;border:0;border-bottom:1px solid var(--border);background:transparent;color:var(--text);font-family:inherit;font-size:14px;text-align:start;cursor:pointer}
+.ap-item small{color:var(--muted)}
+.ap-new{color:var(--primary);font-weight:700}
+.roles{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 8px}
+.role-opt{display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border:1px solid var(--border);border-radius:20px;font-size:14px;margin:0;cursor:pointer;background:var(--surface)}
+.role-opt input{width:auto;margin:0}
+small.g{color:var(--muted);font-size:11px;font-weight:400;display:inline-block;margin-inline-start:4px}
