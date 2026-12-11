@@ -228,7 +228,15 @@ applyTheme(localStorage.getItem("examhub-theme") || "light");
 /* ---------------------------------------------------------------------- */
 /* DASHBOARD                                                               */
 /* ---------------------------------------------------------------------- */
-function applicantName(a) { return a ? `${a.firstName || ""} ${a.lastName || ""}`.trim() : "—"; }
+// Persian name is the main display name; the English name (firstNameEn/lastNameEn) is shown only when there is no Persian one
+function applicantNameEn(a) { return a ? `${a.firstNameEn || ""} ${a.lastNameEn || ""}`.trim() : ""; }
+function applicantName(a) { return a ? `${a.firstName || ""} ${a.lastName || ""}`.trim() || applicantNameEn(a) || "—" : "—"; }
+// a contact name written only in Latin letters goes to the English fields, otherwise to the Persian ones
+const isLatinName = (n) => /[A-Za-z]/.test(n || "") && !/[\u0600-\u06FF]/.test(n || "");
+function contactNames(c) {
+  const first = c.first || c.name || "", last = c.first ? (c.last || "") : "";
+  return isLatinName(c.name || first) ? { first: "", last: "", firstEn: first, lastEn: last } : { first, last, firstEn: "", lastEn: "" };
+}
 function getApplicant(id) { return DATA.applicants.find(a => a.id === id); }
 function getTeacher(id) { return DATA.teachers.find(t => t.id === id); }
 function getReferrer(id) { return DATA.referrers.find(r => r.id === id); }
@@ -337,7 +345,7 @@ const applicantsView = ListView($("#applicantsList"), {
   rowAttrs: (a) => `data-open-applicant="${a.id}"`,
   rows: () => {
     const q = ($("#searchApplicant").value || "").trim().toLowerCase();
-    return DATA.applicants.filter(a => matchQ(q, applicantName(a), a.phone, a.passportNumber, a.nationality));
+    return DATA.applicants.filter(a => matchQ(q, applicantName(a), applicantNameEn(a), a.phone, a.passportNumber, a.nationality));
   },
   columns: [
     { key: "name", label: "نام", primary: true, sort: (a) => applicantName(a), render: (a) => `<strong>${esc(applicantName(a))}</strong>` },
@@ -407,6 +415,10 @@ function applicantFormHtml(a = {}) {
         <div><label>نام خانوادگی</label><input name="lastName" value="${esc(a.lastName||"")}"></div>
       </div>
       <div class="row">
+        <div><label>نام انگلیسی</label><input name="firstNameEn" dir="ltr" required value="${esc(a.firstNameEn||"")}"></div>
+        <div><label>نام خانوادگی انگلیسی</label><input name="lastNameEn" dir="ltr" value="${esc(a.lastNameEn||"")}"></div>
+      </div>
+      <div class="row">
         <div><label>شماره تماس</label><input name="phone" value="${esc(a.phone||"")}"></div>
         <div><label>ایمیل</label><input name="email" type="email" value="${esc(a.email||"")}"></div>
       </div>
@@ -429,9 +441,9 @@ function openApplicantForm(id) {
   openModal(applicantFormHtml(a));
   $("#mClose").onclick = closeModal;
   wireContactBar((c) => {
-    const f = $("#applicantForm");
-    f.querySelector('[name="firstName"]').value = c.first || c.name || "";
-    f.querySelector('[name="lastName"]').value = c.last || "";
+    const f = $("#applicantForm"), n = contactNames(c);
+    f.querySelector('[name="firstName"]').value = n.first; f.querySelector('[name="lastName"]').value = n.last;
+    f.querySelector('[name="firstNameEn"]').value = n.firstEn; f.querySelector('[name="lastNameEn"]').value = n.lastEn;
     f.querySelector('[name="phone"]').value = c.mobiles[0] || "";
   });
   $("#applicantForm").addEventListener("submit", async (ev) => {
@@ -441,6 +453,8 @@ function openApplicantForm(id) {
       id: a.id || uid(),
       firstName: fd.get("firstName").trim(),
       lastName: (fd.get("lastName") || "").trim(),
+      firstNameEn: fd.get("firstNameEn").trim(),
+      lastNameEn: (fd.get("lastNameEn") || "").trim(),
       phone: fd.get("phone").trim(),
       email: fd.get("email").trim(),
       passportNumber: fd.get("passportNumber").trim(),
@@ -450,7 +464,7 @@ function openApplicantForm(id) {
       createdAt: a.createdAt || nowIso(),
     };
     await storePut("applicants", rec);
-    const msg = a.id ? await syncRoles(ev.target, "applicants", { first: rec.firstName, last: rec.lastName, phone: rec.phone, notes: rec.notes }) : "ذخیره شد";
+    const msg = a.id ? await syncRoles(ev.target, "applicants", { first: rec.firstName || rec.firstNameEn, last: rec.firstName ? rec.lastName : rec.lastNameEn, phone: rec.phone, notes: rec.notes }) : "ذخیره شد";
     await refreshAll();
     closeModal(); toast(msg); refreshPeopleViews();
   });
@@ -470,6 +484,7 @@ function openApplicantModal(id) {
   openModal(`
     <div class="modal-head"><h3>${esc(applicantName(a))}</h3><button class="icon-btn" id="mClose">✕</button></div>
     <p class="small muted">
+      ${applicantNameEn(a) && a.firstName ? `<span dir="ltr">${esc(applicantNameEn(a))}</span><br>` : ""}
       ${a.phone ? "📞 " + esc(a.phone) + "<br>" : ""}
       ${a.email ? "✉️ " + esc(a.email) + "<br>" : ""}
       ${a.passportNumber ? "🛂 " + esc(a.passportNumber) + "<br>" : ""}
@@ -554,8 +569,8 @@ async function importContactsTo(roles, list) {
       const ph = c.mobiles[0] || "", k = last10(ph);
       if (k && have.has(k)) { dup[st]++; continue; }
       if (k) have.add(k);
-      const first = c.first || c.name || ph, last = c.first ? (c.last || "") : "";
-      await createRole(st, { first, last, phone: ph });
+      const n = contactNames(c);
+      await createRole(st, n.first || n.firstEn ? { ...n, phone: ph } : { first: ph, last: "", phone: ph });
       made[st]++;
     }
   }
@@ -609,7 +624,7 @@ function renderPersonPage() {
   const last = latestExam(exams);
 
   const info = isApplicant
-    ? infoField("شماره تماس", phoneLink(p.phone)) + infoField("ایمیل", esc(p.email)) + infoField("پاسپورت", esc(p.passportNumber)) +
+    ? infoField("نام انگلیسی", applicantNameEn(p) ? `<span dir="ltr">${esc(applicantNameEn(p))}</span>` : "<span class='muted'>ثبت نشده</span>") + infoField("شماره تماس", phoneLink(p.phone)) + infoField("ایمیل", esc(p.email)) + infoField("پاسپورت", esc(p.passportNumber)) +
       infoField("تاریخ تولد", esc(p.birthDateJ)) + infoField("ملیت", esc(p.nationality)) + infoField("توضیحات", esc(p.notes))
     : infoField("شماره تماس", phoneLink(p.phone)) + infoField("توضیحات", esc(p.notes));
 
@@ -767,8 +782,8 @@ function wireApplicantPicker(root) {
     const t = ev.target.closest("button"); if (!t) return;
     if (t.dataset.id) { const a = getApplicant(t.dataset.id); choose(a.id, applicantName(a)); }
     else if (t.dataset.new) {
-      const nm = PhoneContacts.splitName(q.value.trim());
-      const rec = { id: uid(), firstName: nm.first, lastName: nm.last, phone: "", createdAt: nowIso() };
+      const sp = PhoneContacts.splitName(q.value.trim()), nm = contactNames({ name: q.value.trim(), ...sp });
+      const rec = { id: uid(), firstName: nm.first, lastName: nm.last, firstNameEn: nm.firstEn, lastNameEn: nm.lastEn, phone: "", createdAt: nowIso() };
       await storePut("applicants", rec); await refreshAll();
       choose(rec.id, applicantName(rec)); toast("متقاضی جدید ساخته شد");
     }
@@ -999,6 +1014,7 @@ $("#btnExportExcel").addEventListener("click", async () => {
   if (!lastReportRows.length) { toast("ابتدا گزارش را نمایش دهید"); return; }
   const rows = lastReportRows.map(e => ({
     "متقاضی": applicantName(getApplicant(e.applicantId)),
+    "نام انگلیسی": applicantNameEn(getApplicant(e.applicantId)),
     "نوع آزمون": e.examType || "",
     "تاریخ شمسی": e.examDateJ ? Jalali.format(...e.examDateJ) : "",
     "تاریخ میلادی": e.examDateJ ? gregStr(e.examDateJ) : "",
@@ -1139,9 +1155,9 @@ function rolesHtml(stores, rec, fromStore) {
     }).join("")}</div>`;
 }
 function createRole(store, p) {
-  const full = `${p.first || ""} ${p.last || ""}`.trim();
+  const full = `${p.first || ""} ${p.last || ""}`.trim() || `${p.firstEn || ""} ${p.lastEn || ""}`.trim();
   if (store === "applicants") {
-    return storePut("applicants", { id: uid(), firstName: p.first || "", lastName: p.last || "", phone: p.phone || "", email: p.email || "", passportNumber: p.passportNumber || "", birthDateJ: p.birthDateJ || "", nationality: p.nationality || "", notes: p.notes || "", createdAt: nowIso() });
+    return storePut("applicants", { id: uid(), firstName: p.first || "", lastName: p.last || "", firstNameEn: p.firstEn || "", lastNameEn: p.lastEn || "", phone: p.phone || "", email: p.email || "", passportNumber: p.passportNumber || "", birthDateJ: p.birthDateJ || "", nationality: p.nationality || "", notes: p.notes || "", createdAt: nowIso() });
   }
   return storePut(store, { id: uid(), name: full, phone: p.phone || "", notes: p.notes || "" });
 }
@@ -1179,6 +1195,10 @@ function openNewPerson(defaultStore) {
       ${rolesHtml(ROLES.map(r => r[0]), null, null).replace(`value="${defaultStore}"`, `value="${defaultStore}" checked`)}
       <div id="appExtra" ${defaultStore === "applicants" ? "" : "hidden"}>
         <div class="row">
+          <div><label>نام انگلیسی</label><input name="firstNameEn" dir="ltr"></div>
+          <div><label>نام خانوادگی انگلیسی</label><input name="lastNameEn" dir="ltr"></div>
+        </div>
+        <div class="row">
           <div><label>ایمیل</label><input name="email" type="email"></div>
           <div><label>شماره پاسپورت</label><input name="passportNumber"></div>
         </div>
@@ -1195,8 +1215,9 @@ function openNewPerson(defaultStore) {
   const syncExtra = () => { $("#appExtra").hidden = !f.querySelector('[name="role"][value="applicants"]').checked; };
   f.querySelectorAll('[name="role"]').forEach(c => c.addEventListener("change", syncExtra));
   wireContactBar((c) => {
-    f.querySelector('[name="first"]').value = c.first || c.name || "";
-    f.querySelector('[name="last"]').value = c.last || "";
+    const n = contactNames(c);
+    f.querySelector('[name="first"]').value = n.first; f.querySelector('[name="last"]').value = n.last;
+    f.querySelector('[name="firstNameEn"]').value = n.firstEn; f.querySelector('[name="lastNameEn"]').value = n.lastEn;
     f.querySelector('[name="phone"]').value = c.mobiles[0] || "";
   });
   f.addEventListener("submit", async (ev) => {
@@ -1204,7 +1225,8 @@ function openNewPerson(defaultStore) {
     const fd = new FormData(f);
     const roles = fd.getAll("role");
     if (!roles.length) { toast("حداقل یک گروه را تیک بزنید"); return; }
-    const p = { first: fd.get("first").trim(), last: (fd.get("last") || "").trim(), phone: fd.get("phone").trim(), email: (fd.get("email") || "").trim(),
+    if (roles.includes("applicants") && !(fd.get("firstNameEn") || "").trim()) { toast("نام انگلیسی متقاضی را بنویسید"); f.querySelector('[name="firstNameEn"]').focus(); return; }
+    const p = { first: fd.get("first").trim(), last: (fd.get("last") || "").trim(), firstEn: (fd.get("firstNameEn") || "").trim(), lastEn: (fd.get("lastNameEn") || "").trim(), phone: fd.get("phone").trim(), email: (fd.get("email") || "").trim(),
       passportNumber: (fd.get("passportNumber") || "").trim(), birthDateJ: (fd.get("birthDateJ") || "").trim(), nationality: (fd.get("nationality") || "").trim(), notes: fd.get("notes").trim() };
     const full = `${p.first} ${p.last}`.trim();
     const made = [], dup = [];
@@ -1320,7 +1342,7 @@ $("#fileRestore").addEventListener("change", async (ev) => {
 /* shared database. Rule: the record with the newer updatedAt wins.       */
 /* ---------------------------------------------------------------------- */
 const SCHEMA = {
-  applicants: { sheet: "Applicants", cols: ["id","firstName","lastName","phone","email","passportNumber","birthDateJ","nationality","notes","createdAt","updatedAt","deleted"] },
+  applicants: { sheet: "Applicants", cols: ["id","firstName","lastName","phone","email","passportNumber","birthDateJ","nationality","notes","createdAt","updatedAt","deleted","firstNameEn","lastNameEn"] },
   exams: { sheet: "Exams", cols: ["id","applicantId","applicantName","examType","status","examDate","examTime","teacherId","teacherName","referrerId","referrerName","amount","result","notes","history","createdAt","updatedAt","deleted"] },
   teachers: { sheet: "Teachers", cols: ["id","name","phone","notes","updatedAt","deleted"] },
   referrers: { sheet: "Referrers", cols: ["id","name","phone","notes","updatedAt","deleted"] },
@@ -1340,7 +1362,7 @@ function toRow(store, r, ctx) {
   if (store === "applicants") {
     return { id: r.id, firstName: r.firstName || "", lastName: r.lastName || "", phone: r.phone || "", email: r.email || "",
       passportNumber: r.passportNumber || "", birthDateJ: r.birthDateJ || "", nationality: r.nationality || "",
-      notes: r.notes || "", createdAt: r.createdAt || "", ...tail };
+      notes: r.notes || "", createdAt: r.createdAt || "", firstNameEn: r.firstNameEn || "", lastNameEn: r.lastNameEn || "", ...tail };
   }
   if (store === "exams") {
     return { id: r.id, applicantId: r.applicantId || "", applicantName: applicantName(ctx.applicants.get(r.applicantId)),
@@ -1364,7 +1386,7 @@ function fromRow(store, row) {
   if (store === "applicants") {
     return { id, firstName: s("firstName"), lastName: s("lastName"), phone: s("phone"), email: s("email"),
       passportNumber: s("passportNumber"), birthDateJ: s("birthDateJ"), nationality: s("nationality"),
-      notes: s("notes"), createdAt: s("createdAt") || updatedAt, updatedAt };
+      notes: s("notes"), createdAt: s("createdAt") || updatedAt, firstNameEn: s("firstNameEn"), lastNameEn: s("lastNameEn"), updatedAt };
   }
   if (store === "exams") {
     const st = s("status").trim();
