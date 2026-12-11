@@ -42,12 +42,26 @@ const STATUS_LABEL = {
   banned: "بن شده",
   cancelled: "کنسل شده",
   cancelled_by: "کنسل کرده",
+  voucher: "ووچر شده",
+  refunded: "استرداد شده",
 };
 // Older labels that may still sit in the Google Sheet.
-const STATUS_ALIASES = { "انجام‌شده": "done", "لغوشده": "cancelled" };
+const STATUS_ALIASES = { "انجام‌شده": "done", "لغوشده": "cancelled", "ووچر": "voucher", "وچر": "voucher", "استرداد": "refunded", "ریفاند": "refunded", "مسترد شده": "refunded" };
 // kind drives dashboard counts and calendar colours: open = waiting for the exam day, past = exam taken,
 // hold = not decided yet, bad = did not happen.
-const STATUS_KIND = { requested: "hold", registered: "open", upcoming: "open", rescheduled: "open", done: "past", awaiting: "past", success: "past", suspended: "hold", banned: "bad", cancelled: "bad", cancelled_by: "bad" };
+const STATUS_KIND = { requested: "hold", registered: "open", upcoming: "open", rescheduled: "open", done: "past", awaiting: "past", success: "past", suspended: "hold", banned: "bad", cancelled: "bad", cancelled_by: "bad", voucher: "hold", refunded: "bad" };
+// voucher = exam cancelled but the payment is kept as credit for a later exam (money stays received);
+// refunded = the payment went back to the applicant, so it does not count as income.
+const isRefunded = (e) => e.status === "refunded";
+const netAmount = (e) => isRefunded(e) ? 0 : (Number(e.amount) || 0);
+// Imported exams that are "cancelled" but whose notes say voucher/refund (see fixImportedRefunds)
+const VOUCHER_RE = /ووچر|وچر|voucher/i;
+const REFUND_RE = /استرداد|مسترد|ریفاند|refund|برگشت\s*پول|پول.{0,10}برگشت/i;
+function refundSuggestion(e) {
+  if (!["cancelled", "cancelled_by", "banned"].includes(e.status)) return "";
+  const text = `${e.notes || ""} ${e.result || ""}`;
+  return VOUCHER_RE.test(text) ? "voucher" : REFUND_RE.test(text) ? "refunded" : "";
+}
 $("#examStatusFilter").insertAdjacentHTML("beforeend", `<option value="__stale">⚠ پیش‌رو با تاریخ گذشته</option>` + Object.entries(STATUS_LABEL).map(([k, v]) => `<option value="${k}">${v}</option>`).join(""));
 $("#repStatus").insertAdjacentHTML("beforeend", Object.entries(STATUS_LABEL).map(([k, v]) => `<option value="${k}">${v}</option>`).join(""));
 
@@ -268,8 +282,12 @@ function renderDashboard() {
     odd ? `⚠️ ${odd} آزمون سال مشکوک دارند (احتمالاً غلط تایپی)` : "",
   ].filter(Boolean).join(" — ") + " — برای بررسی بزنید";
   $("#statDone").textContent = DATA.exams.filter(e => STATUS_KIND[e.status] === "past").length;
-  const totalAmount = DATA.exams.reduce((s, e) => s + (Number(e.amount) || 0), 0);
+  const totalAmount = DATA.exams.reduce((s, e) => s + netAmount(e), 0);
   $("#statAmount").textContent = fmtMoney(totalAmount);
+  const toFix = DATA.exams.filter(refundSuggestion).length;
+  const rNote = $("#refundNote");
+  rNote.style.display = toFix ? "block" : "none";
+  rNote.textContent = `↩️ ${toFix.toLocaleString("fa-IR")} آزمون «کنسل/بن» در یادداشتشان ووچر یا استرداد دارند — برای اصلاح وضعیت بزنید`;
 
   const todayJ = Jalali.fromDate(new Date());
   const todayStr = Jalali.format(...todayJ);
@@ -947,8 +965,15 @@ function runReport() {
     return true;
   }).sort((a,b)=>examSortKey(a)-examSortKey(b));
   lastReportRows = list;
-  const totalAmount = list.reduce((s,e)=>s+(Number(e.amount)||0),0);
-  $("#reportSummary").textContent = `تعداد: ${list.length} | مجموع دریافتی: ${fmtMoney(totalAmount)} تومان`;
+  const gross = list.reduce((s,e)=>s+(Number(e.amount)||0),0);
+  const refunded = list.filter(isRefunded).reduce((s,e)=>s+(Number(e.amount)||0),0);
+  const voucher = list.filter(e => e.status === "voucher").reduce((s,e)=>s+(Number(e.amount)||0),0);
+  const counts = {};
+  list.forEach(e => counts[e.status] = (counts[e.status] || 0) + 1);
+  $("#reportSummary").innerHTML = `<div>تعداد: ${list.length} | خالص دریافتی: ${fmtMoney(gross - refunded)} تومان`
+    + (refunded ? ` | مسترد شده: ${fmtMoney(refunded)} (از ${fmtMoney(gross)})` : "")
+    + (voucher ? ` | اعتبار ووچر: ${fmtMoney(voucher)}` : "") + `</div>`
+    + (list.length ? `<div class="pp-summary" style="margin-top:6px">${Object.keys(STATUS_LABEL).filter(s => counts[s]).map(s => `<span class="chip ${s}">${esc(STATUS_LABEL[s])} ${counts[s].toLocaleString("fa-IR")}</span>`).join("")}</div>` : "");
   $("#reportTable thead").innerHTML = `<tr><th>متقاضی</th><th>نوع</th><th>تاریخ شمسی</th><th>تاریخ میلادی</th><th>وضعیت</th><th>استاد</th><th>معرف</th><th>مبلغ</th><th>نتیجه</th></tr>`;
   $("#reportTable tbody").innerHTML = list.map(e => `<tr>
     <td>${esc(applicantName(getApplicant(e.applicantId)))}</td>
@@ -985,6 +1010,7 @@ $("#btnExportExcel").addEventListener("click", async () => {
     "استاد": getTeacher(e.teacherId)?.name || "",
     "معرف": getReferrer(e.referrerId)?.name || "",
     "مبلغ": e.amount || 0,
+    "خالص دریافتی": netAmount(e),
     "نتیجه": e.result || "",
     "توضیحات": e.notes || "",
   }));
@@ -1515,6 +1541,18 @@ $("#btnSync").addEventListener("click", () => {
   syncNow();
 });
 $("#overdueNote").addEventListener("click", () => { $("#examStatusFilter").value = overdueFilterValue(); showView("exams"); });
+// one-off clean-up: imported exams were all "cancelled"; notes that mention voucher/refund get the right status
+$("#refundNote").addEventListener("click", () => {
+  const list = DATA.exams.filter(refundSuggestion);
+  if (!list.length) return;
+  const nV = list.filter(e => refundSuggestion(e) === "voucher").length, nR = list.length - nV;
+  confirmDialog(`${nV ? `${nV.toLocaleString("fa-IR")} آزمون ← «ووچر شده»` : ""}${nV && nR ? " و " : ""}${nR ? `${nR.toLocaleString("fa-IR")} آزمون ← «استرداد شده»` : ""} (بر اساس یادداشت آزمون). تغییر کند؟`, async () => {
+    for (const e of list) await storePut("exams", { ...e, status: refundSuggestion(e) });
+    await refreshAll();
+    renderDashboard();
+    toast("وضعیت‌ها اصلاح شد");
+  });
+});
 window.addEventListener("online", () => syncNow());
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible" && syncCfg && Date.now() - syncInfo.lastOkAt > 60000) syncNow();
