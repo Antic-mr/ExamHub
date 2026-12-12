@@ -1144,11 +1144,13 @@ document.addEventListener("click", (e) => {
 /* ---------------------------------------------------------------------- */
 /* SETTINGS: teachers / referrers / exam types / backup                   */
 /* ---------------------------------------------------------------------- */
+const typeKey = (s) => (s || "").trim().toLowerCase();
+const typeUseCount = (name) => DATA.exams.filter(x => typeKey(x.examType) === typeKey(name)).length;
 function renderSettings() {
   $("#examTypesList").innerHTML = DATA.examTypes.length ? DATA.examTypes.map(t => `
     <div class="list-item">
-      <div class="main"><div class="title">${esc(t.name)}</div></div>
-      <div><button class="btn ghost sm" data-del-examtype="${t.id}">حذف</button></div>
+      <div class="main"><div class="title">${esc(t.name)}</div><div class="sub">${typeUseCount(t.name).toLocaleString("fa-IR")} آزمون</div></div>
+      <div><button class="btn ghost sm" data-edit-examtype="${t.id}">ویرایش</button><button class="btn ghost sm" data-del-examtype="${t.id}">حذف</button></div>
     </div>`).join("") : `<div class="empty">نوع آزمونی ثبت نشده.</div>`;
 
   renderSyncCard();
@@ -1161,12 +1163,16 @@ document.addEventListener("click", (e) => {
   if (et) return openPersonForm("teachers", et.dataset.editTeacher);
   const er = e.target.closest("[data-edit-referrer]");
   if (er) return openPersonForm("referrers", er.dataset.editReferrer);
+  const ed = e.target.closest("[data-edit-examtype]");
+  if (ed) return openExamTypeRename(ed.dataset.editExamtype);
   const dt = e.target.closest("[data-del-examtype]");
   if (dt) {
     const id = dt.dataset.delExamtype;
-    const name = (DATA.examTypes.find(t => t.id === id)?.name || "").trim().toLowerCase();
-    const inUse = DATA.exams.some(x => (x.examType || "").trim().toLowerCase() === name);
-    confirmDialog(inUse ? "این نوع آزمون در حال استفاده است؛ حذف شود؟ (آزمون‌های موجود تغییر نمی‌کنند)" : "این نوع آزمون حذف شود؟", async () => {
+    const shown = DATA.examTypes.find(t => t.id === id)?.name || "";
+    const name = typeKey(shown);
+    const used = typeUseCount(shown);
+    if (used) { toast(`${used.toLocaleString("fa-IR")} آزمون از «${shown}» استفاده می‌کنند؛ حذف نمی‌شود. می‌توانید نامش را ویرایش کنید.`); return; }
+    confirmDialog("این نوع آزمون حذف شود؟", async () => {
       // remove every entry with this name (older data may hold duplicates)
       for (const t of await storeAll("examTypes")) {
         if (!t.deleted && (t.name || "").trim().toLowerCase() === name) await storeDelete("examTypes", t.id);
@@ -1313,6 +1319,32 @@ function openPersonForm(store, id) {
   });
   if (id) $("#mDelete").onclick = () => confirmDialog(`این ${label} حذف شود؟`, async () => {
     await storeDelete(store, id); await refreshAll(); closeModal(); renderSettings(); renderTeachers(); renderReferrers();
+  });
+}
+
+// rename a type and move every exam of that type to the new name (exams keep the type by name)
+function openExamTypeRename(id) {
+  const t = DATA.examTypes.find(x => x.id === id); if (!t) return;
+  const used = typeUseCount(t.name);
+  openModal(`
+    <div class="modal-head"><h3>ویرایش نوع آزمون</h3><button class="icon-btn" id="mClose">✕</button></div>
+    <form id="typeForm"><label>نام</label><input name="name" required value="${esc(t.name)}">
+    <p class="small muted">${used ? `نام ${used.toLocaleString("fa-IR")} آزمونِ این نوع هم عوض می‌شود.` : "هنوز آزمونی از این نوع نیست."}</p>
+    <div class="modal-actions"><button type="submit" class="btn block">ذخیره</button></div></form>`);
+  $("#mClose").onclick = closeModal;
+  $("#typeForm").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const name = new FormData(ev.target).get("name").trim();
+    if (!name || name === t.name) { closeModal(); return; }
+    const other = DATA.examTypes.find(x => x.id !== id && typeKey(x.name) === typeKey(name));
+    if (other && !confirm(`نوع «${other.name}» از قبل هست. این دو یکی شوند؟`)) return;
+    const old = typeKey(t.name);
+    for (const x of DATA.exams.filter(x => typeKey(x.examType) === old)) await storePut("exams", { ...x, examType: other ? other.name : name });
+    for (const r of await storeAll("examTypes")) {
+      if (r.deleted || typeKey(r.name) !== old) continue;
+      if (other || r.id !== id) await storeDelete("examTypes", r.id); else await storePut("examTypes", { ...r, name });
+    }
+    await refreshAll(); closeModal(); renderSettings(); toast("ذخیره شد");
   });
 }
 
