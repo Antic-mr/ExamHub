@@ -222,6 +222,18 @@ function showView(name) {
 }
 $$(".tab-btn").forEach(b => b.addEventListener("click", () => { pageStack = []; showView(b.dataset.view); }));
 
+// Settings is split into tabs (messages live here too); the last tab is remembered
+let activeSetTab = localStorage.getItem("examhub-set-tab") || "messages";
+function setSettingsTab(name) {
+  if (!$(`[data-set-pane="${name}"]`)) name = "messages";
+  activeSetTab = name; localStorage.setItem("examhub-set-tab", name);
+  $$("[data-set-tab]").forEach(b => { const on = b.dataset.setTab === name; b.classList.toggle("active", on); b.setAttribute("aria-selected", on); });
+  $$("[data-set-pane]").forEach(p => p.classList.toggle("active", p.dataset.setPane === name));
+  $(`[data-set-tab="${name}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  if (name === "messages") renderMessagesSetup();
+}
+$$("[data-set-tab]").forEach(b => b.addEventListener("click", () => setSettingsTab(b.dataset.setTab)));
+
 function render(name) {
   if (name === "dashboard") renderDashboard();
   else if (name === "people") setPeopleTab(activePeopleTab);
@@ -229,8 +241,7 @@ function render(name) {
   else if (name === "exams") renderExams();
   else if (name === "calendar") renderCalendar();
   else if (name === "reports") renderReportsSetup();
-  else if (name === "messages") renderMessagesSetup();
-  else if (name === "settings") renderSettings();
+  else if (name === "settings") { renderSettings(); setSettingsTab(activeSetTab); }
 }
 
 /* ---------------------------------------------------------------------- */
@@ -1668,7 +1679,7 @@ $("#btnSyncOff").addEventListener("click", () => {
   });
 });
 $("#btnSync").addEventListener("click", () => {
-  if (!syncCfg) { showView("settings"); toast("برای همگام‌سازی، آدرس و توکن را در تنظیمات وارد کنید"); return; }
+  if (!syncCfg) { activeSetTab = "sync"; showView("settings"); toast("برای همگام‌سازی، آدرس و توکن را در تنظیمات وارد کنید"); return; }
   syncNow();
 });
 $("#statSuccessTile").addEventListener("click", () => { $("#examStatusFilter").value = "success"; showView("exams"); });

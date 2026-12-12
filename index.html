@@ -150,8 +150,17 @@
     </div>
   </section>
 
-  <!-- MESSAGES -->
-  <section class="view" id="view-messages">
+  <!-- SETTINGS -->
+  <section class="view" id="view-settings">
+    <div class="set-tabs" role="tablist" aria-label="تنظیمات">
+      <button type="button" class="set-tab" data-set-tab="messages" role="tab">پیام‌ها</button>
+      <button type="button" class="set-tab" data-set-tab="types" role="tab">انواع آزمون</button>
+      <button type="button" class="set-tab" data-set-tab="sync" role="tab">همگام‌سازی</button>
+      <button type="button" class="set-tab" data-set-tab="backup" role="tab">پشتیبان</button>
+      <button type="button" class="set-tab" data-set-tab="legacy" role="tab">دادهٔ قدیمی</button>
+      <button type="button" class="set-tab" data-set-tab="about" role="tab">درباره</button>
+    </div>
+    <div class="set-pane" data-set-pane="messages">
     <div class="card">
       <h2>انتخاب آزمون</h2>
       <input id="msgSearch" type="search" placeholder="جستجوی نام متقاضی یا شماره…" autocomplete="off" style="margin-bottom:6px"><select id="msgExamSelect"><option value="">— یک آزمون انتخاب کنید —</option></select>
@@ -175,15 +184,15 @@
       </div>
       <textarea class="msg" id="msgReferrer"></textarea>
     </div>
-  </section>
-
-  <!-- SETTINGS -->
-  <section class="view" id="view-settings">
+    </div>
+    <div class="set-pane" data-set-pane="types">
     <div class="card">
       <h2>انواع آزمون</h2>
       <div id="examTypesList"></div>
       <button class="btn secondary block" id="btnAddExamType" style="margin-top:8px">+ افزودن نوع آزمون</button>
     </div>
+    </div>
+    <div class="set-pane" data-set-pane="sync">
     <div class="card" id="syncCard">
       <h2>همگام‌سازی با Google Sheets</h2>
       <p class="small muted" id="syncStatusText">همگام‌سازی غیرفعال است</p>
@@ -199,6 +208,8 @@
         <button class="btn secondary block" id="btnSyncOff">قطع اتصال</button>
       </div>
     </div>
+    </div>
+    <div class="set-pane" data-set-pane="backup">
     <div class="card">
       <h2>پشتیبان‌گیری و بازیابی</h2>
       <p class="small muted" id="lastBackupInfo">هنوز پشتیبانی تهیه نشده.</p>
@@ -206,17 +217,22 @@
       <input type="file" id="fileRestore" accept="application/json" style="display:none" />
       <button class="btn secondary block" id="btnRestore">⬆️ بازیابی از پشتیبان</button>
     </div>
+    </div>
+    <div class="set-pane" data-set-pane="legacy">
     <div class="card">
       <h2>دادهٔ قدیمی</h2>
       <p class="small muted">نام کاربری و رمزی که در توضیحات آزمون‌های واردشده («کاربری=… رمز=…») هست، به فیلدهای نام کاربری و رمز همان آزمون منتقل می‌شود. فقط آزمون‌هایی که این فیلدها را خالی دارند؛ توضیحات دست نمی‌خورد.</p>
       <button class="btn secondary block" id="btnCredsFromNotes">انتقال نام کاربری و رمز از توضیحات</button>
     </div>
+    </div>
+    <div class="set-pane" data-set-pane="about">
     <div class="card">
       <h2>درباره و وضعیت</h2>
       <p class="small muted">
         نسخه فعلی: مرحله ۳ (مدیریت متقاضیان، آزمون‌ها، استاد/معرف، داشبورد، تقویم شمسی، پیام تلگرام، گزارش و خروجی اکسل، پشتیبان‌گیری JSON، همگام‌سازی دوطرفه با Google Sheets).<br/>
         هنوز پیاده‌سازی نشده: OCR پاسپورت، ذخیره عکس در Google Drive، رمزنگاری اطلاعات حساس، قفل خودکار با رمز ورود.
       </p>
+    </div>
     </div>
   </section>
 
@@ -230,7 +246,6 @@
   <button class="tab-btn" data-view="exams"><span class="ic">📝</span>آزمون‌ها</button>
   <button class="tab-btn" data-view="calendar"><span class="ic">📅</span>تقویم</button>
   <button class="tab-btn" data-view="reports"><span class="ic">📊</span>گزارش‌ها</button>
-  <button class="tab-btn" data-view="messages"><span class="ic">💬</span>پیام‌ها</button>
   <button class="tab-btn" data-view="settings"><span class="ic">⚙️</span>تنظیمات</button>
 </nav>
 

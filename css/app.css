@@ -67,7 +67,7 @@ nav.tabbar{
   scrollbar-width:none; padding:4px 2px env(safe-area-inset-bottom);
 }
 nav.tabbar button{
-  flex:1 0 14.285%; min-width:64px; background:transparent; border:none; color:var(--muted); font-size:11px;
+  flex:1 0 16.666%; min-width:58px; background:transparent; border:none; color:var(--muted); font-size:11px;
   display:flex; flex-direction:column; align-items:center; gap:2px; padding:7px 2px; cursor:pointer; border-radius:10px;
 }
 nav.tabbar button .ic{font-size:18px}
@@ -104,9 +104,14 @@ table th{color:var(--muted); font-weight:600; font-size:12px}
 
 .search-bar{display:flex; gap:8px; margin-bottom:10px}
 .page-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:4px 2px 12px}
-.people-tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:5px;margin:2px 0 14px;background:var(--surface);border:1px solid var(--border);border-radius:13px;box-shadow:var(--shadow)}
-.people-tab{min-height:40px;border:0;border-radius:9px;background:transparent;color:var(--muted);font:inherit;font-size:13px;font-weight:700;cursor:pointer}
-.people-tab.active{background:var(--primary);color:#fff}
+.people-tabs,.set-tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:5px;margin:2px 0 14px;background:var(--surface);border:1px solid var(--border);border-radius:13px;box-shadow:var(--shadow)}
+.people-tab,.set-tab{min-height:40px;border:0;border-radius:9px;background:transparent;color:var(--muted);font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.people-tab.active,.set-tab.active{background:var(--primary);color:#fff}
+.set-tabs{display:flex;overflow-x:auto;scrollbar-width:none}
+.set-tabs::-webkit-scrollbar{display:none}
+.set-tab{flex:0 0 auto;padding:0 14px;white-space:nowrap}
+.set-pane{display:none}
+.set-pane.active{display:block}
 .people-panel{display:none}
 .people-panel.active{display:block}
 .page-heading h2{font-size:17px;margin:0 0 3px}
@@ -187,8 +192,8 @@ textarea.msg{min-height:120px}
 [data-theme="dark"] .teacher-exam-count{background:#134e4a;color:#99f6e4}
 .page-heading{margin:2px 2px 12px}
 .count-pill{border-color:transparent;background:#ccfbf1;color:#115e59}
-.people-tabs{background:var(--bg);box-shadow:none}
-.people-tab.active{box-shadow:0 1px 2px rgba(15,23,42,.15)}
+.people-tabs,.set-tabs{background:var(--bg);box-shadow:none}
+.people-tab.active,.set-tab.active{box-shadow:0 1px 2px rgba(15,23,42,.15)}
 input:focus,select:focus,textarea:focus{outline:2px solid var(--primary);outline-offset:1px;border-color:transparent}
 .btn.danger:active{filter:brightness(.9)}
 
