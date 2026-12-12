@@ -912,6 +912,8 @@ function wireExamAccount(f, e) {
   f.addEventListener("click", (ev) => {
     const c = ev.target.closest("[data-clear-input]");
     if (c) { f.querySelector(`[name="${c.dataset.clearInput}"]`).value = ""; return; }
+    const tm = ev.target.closest('input[type="time"]');
+    if (tm) { try { tm.showPicker?.(); } catch (_) {} return; }
     const b = ev.target.closest("[data-copy-input]"); if (!b) return;
     const v = f.querySelector(`[name="${b.dataset.copyInput}"]`).value; if (!v) return;
     navigator.clipboard?.writeText(v).then(() => toast("کپی شد")).catch(() => toast("کپی نشد"));
@@ -1695,7 +1697,16 @@ $("#btnFab").addEventListener("click", () => {
     setSyncState("off");
   }
   if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("./sw.js").catch(() => {});
+    const hadController = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" })
+      .then((reg) => reg.update()).catch(() => {});
+    // A new service worker took over: reload once so the new code runs now.
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (!hadController || reloaded) return;
+      reloaded = true;
+      location.reload();
+    });
   }
 })();
 

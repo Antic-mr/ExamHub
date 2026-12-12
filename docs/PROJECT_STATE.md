@@ -18,7 +18,7 @@
 | `js/list.js` | `ListView`: لیست قابل مرتب‌سازی (جدول در دسکتاپ، کارت در موبایل، «نمایش بیشتر») |
 | `js/contacts.js` | `PhoneContacts`: Contact Picker (اندروید) + خواندن vCard (آیفون)، نرمال‌سازی شمارهٔ ایران |
 | `js/app.js` | کل منطق (یک IIFE بزرگ): IndexedDB، همگام‌سازی، رندر همهٔ صفحه‌ها و فرم‌ها |
-| `sw.js` | Service Worker (network-first) و کش پیش‌بارگذاری؛ **با هر تغییر فایل‌ها عدد `examhub-cache-vN` را زیاد کن** و فایل جدید را به لیست precache اضافه کن |
+| `sw.js` | Service Worker (network-first) و کش پیش‌بارگذاری؛ **با هر تغییر فایل‌ها عدد `examhub-cache-vN` را زیاد کن** و فایل جدید را به لیست precache اضافه کن |. درخواست‌ها با `cache:"no-cache"` می‌روند (کش ۱۰ دقیقه‌ای GitHub Pages دور زده می‌شود) و با فعال شدن SW جدید صفحه یک بار خودکار reload می‌شود.
 | `manifest.webmanifest`, `icon-*.png` | نصب PWA |
 
 اسکریپت‌ها «کلاسیک» هستند (نه ES module)؛ ترتیب در `index.html`: jalali → datepick → list → contacts → app.
