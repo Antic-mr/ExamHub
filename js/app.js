@@ -27,6 +27,21 @@ function toast(msg) {
 const isUsd = (e) => e && e.currency === "usd";
 const moneyText = (e) => fmtMoney(e.amount) + (isUsd(e) ? " دلار" : " تومان");
 function fmtMoney(n) { n = Number(n) || 0; return n.toLocaleString("en-US"); }
+// typed amount -> plain number: accepts Persian/Arabic digits and any thousands separators
+function parseMoney(v) { return Number(toLatinDigits(String(v || "")).replace(/[^\d.]/g, "")) || 0; }
+// live thousands separators in an amount field, keeping the caret after the same digit
+document.addEventListener("input", (ev) => {
+  const el = ev.target;
+  if (!(el instanceof HTMLInputElement) || el.name !== "amount") return;
+  const raw = toLatinDigits(el.value), caret = el.selectionStart ?? raw.length;
+  const digitsBefore = raw.slice(0, caret).replace(/\D/g, "").length;
+  const digits = raw.replace(/\D/g, "").replace(/^0+(?=\d)/, "");
+  const out = digits ? Number(digits).toLocaleString("en-US") : "";
+  el.value = out;
+  let pos = 0, seen = 0;
+  while (pos < out.length && seen < digitsBefore) { if (/\d/.test(out[pos])) seen++; pos++; }
+  try { el.setSelectionRange(pos, pos); } catch (_) {}
+});
 // Gregorian "YYYY-MM-DD" for a Jalali [y,m,d]
 function gregStr(j) { try { return DatePick.gregorianOf(j); } catch (_) { return ""; } }
 const dateBothHtml = (j) => j ? `${esc(Jalali.format(...j))} <small class="g" dir="ltr">${gregStr(j)}</small>` : "";
@@ -842,7 +857,7 @@ function examFormHtml(e = {}, fixedApplicantId) {
         <div><label>نام کاربری (سایت آزمون)</label><div class="copy-field"><input name="accountUser" dir="ltr" autocomplete="off" value="${esc(e.accountUser||"")}"><button type="button" class="btn sm ghost" data-copy-input="accountUser">کپی</button></div></div>
         <div><label>رمز عبور</label><div class="copy-field"><input name="accountPass" dir="ltr" autocomplete="off" value="${esc(e.accountPass||"")}"><button type="button" class="btn sm ghost" data-copy-input="accountPass">کپی</button></div></div>
       </div>
-      <label>مبلغ دریافتی</label><div class="copy-field"><input name="amount" type="number" min="0" value="${e.amount||""}"><select name="currency" class="cur-sel"><option value="">تومان</option><option value="usd" ${isUsd(e) ? "selected" : ""}>دلار</option></select></div>
+      <label>مبلغ دریافتی</label><div class="copy-field"><input name="amount" type="text" inputmode="numeric" dir="ltr" value="${Number(e.amount) ? fmtMoney(e.amount) : ""}"><select name="currency" class="cur-sel"><option value="">تومان</option><option value="usd" ${isUsd(e) ? "selected" : ""}>دلار</option></select></div>
       <label>نتیجه / نمره</label><input name="result" value="${esc(e.result||"")}">
       <label>توضیحات</label><textarea name="notes">${esc(e.notes||"")}</textarea>
       <div class="modal-actions">
@@ -876,7 +891,7 @@ function openExamForm(id, fixedApplicantId, defaults) {
       examTime: fd.get("examTime") || "",
       teacherId: fd.get("teacherId") || "",
       referrerId: fd.get("referrerId") || "",
-      amount: Number(fd.get("amount")) || 0,
+      amount: parseMoney(fd.get("amount")),
       currency: fd.get("currency") || "",
       result: fd.get("result").trim(),
       accountUser: fd.get("accountUser").trim(),
@@ -912,6 +927,8 @@ function wireExamAccount(f, e) {
   f.addEventListener("click", (ev) => {
     const c = ev.target.closest("[data-clear-input]");
     if (c) { f.querySelector(`[name="${c.dataset.clearInput}"]`).value = ""; return; }
+    const tm = ev.target.closest('input[type="time"]');
+    if (tm) { try { tm.showPicker?.(); } catch (_) {} return; }
     const b = ev.target.closest("[data-copy-input]"); if (!b) return;
     const v = f.querySelector(`[name="${b.dataset.copyInput}"]`).value; if (!v) return;
     navigator.clipboard?.writeText(v).then(() => toast("کپی شد")).catch(() => toast("کپی نشد"));
@@ -1695,7 +1712,16 @@ $("#btnFab").addEventListener("click", () => {
     setSyncState("off");
   }
   if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("./sw.js").catch(() => {});
+    const hadController = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" })
+      .then((reg) => reg.update()).catch(() => {});
+    // A new service worker took over: reload once so the new code runs now.
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (!hadController || reloaded) return;
+      reloaded = true;
+      location.reload();
+    });
   }
 })();
 

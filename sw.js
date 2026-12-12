@@ -1,5 +1,5 @@
 // ExamHub Service Worker - offline shell caching
-const CACHE_NAME = "examhub-cache-v22";
+const CACHE_NAME = "examhub-cache-v24";
 const CORE_ASSETS = [
   "./",
   "./index.html",
@@ -37,8 +37,13 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
+  // cache:"no-cache" bypasses the browser HTTP cache (GitHub Pages sends max-age=600),
+  // so a new deploy shows up on the next open instead of up to 10 minutes later.
+  const fresh = req.mode === "navigate"
+    ? fetch(req.url, { cache: "no-cache", credentials: "same-origin" })
+    : fetch(new Request(req, { cache: "no-cache" }));
   event.respondWith(
-    fetch(req)
+    fresh
       .then((res) => {
         const copy = res.clone();
         caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
