@@ -790,9 +790,9 @@ function examFormHtml(e = {}, fixedApplicantId) {
           ${Object.entries(STATUS_LABEL).map(([k,v])=>`<option value="${k}" ${e.status===k?"selected":""}>${v}</option>`).join("")}
         </select></div>
       </div>
-      <div class="row">
+      <div class="row date-time">
         <div><label>تاریخ آزمون (شمسی / میلادی)</label>${DatePick.html("examDateJStr", dateStr)}</div>
-        <div><label>ساعت</label><input name="examTime" type="time" value="${esc(e.examTime||"")}"></div>
+        <div><label>ساعت</label><div class="copy-field"><input name="examTime" type="time" value="${esc(e.examTime||"")}"><button type="button" class="btn secondary dp-x" data-clear-input="examTime" aria-label="پاک کردن ساعت">✕</button></div></div>
       </div>
       <div class="row">
         <div><label>استاد</label><select name="teacherId">${teacherOptions(e.teacherId)}</select></div>
@@ -869,6 +869,8 @@ function openExamForm(id, fixedApplicantId, defaults) {
 const accountKind = (t) => (/toefl|gre/i.test(t || "") ? "ets" : String(t || "").trim().toLowerCase());
 function wireExamAccount(f, e) {
   f.addEventListener("click", (ev) => {
+    const c = ev.target.closest("[data-clear-input]");
+    if (c) { f.querySelector(`[name="${c.dataset.clearInput}"]`).value = ""; return; }
     const b = ev.target.closest("[data-copy-input]"); if (!b) return;
     const v = f.querySelector(`[name="${b.dataset.copyInput}"]`).value; if (!v) return;
     navigator.clipboard?.writeText(v).then(() => toast("کپی شد")).catch(() => toast("کپی نشد"));
@@ -1279,6 +1281,20 @@ async function buildBackupObject() {
     examTypes: (await storeAll("examTypes")).filter(isLive),
   };
 }
+// old imported exams keep the exam-site login inside notes: "… کاربری=USER رمز=PASS | …"
+function credsFromNotes(notes) {
+  const m = /کاربری=(\S*)\s+رمز=(.*?)(?:\s+\|\s|$)/.exec(notes || "");
+  return m ? { user: m[1].trim(), pass: m[2].trim() } : null;
+}
+$("#btnCredsFromNotes").addEventListener("click", () => {
+  const todo = DATA.exams.map(e => ({ e, c: !e.accountUser && !e.accountPass && credsFromNotes(e.notes) })).filter(x => x.c && (x.c.user || x.c.pass));
+  if (!todo.length) { toast("آزمونی برای انتقال پیدا نشد"); return; }
+  confirmDialog(`نام کاربری و رمز ${todo.length.toLocaleString("fa-IR")} آزمون از توضیحات به فیلدها منتقل شود؟`, async () => {
+    for (const { e, c } of todo) await storePut("exams", { ...e, accountUser: c.user, accountPass: c.pass });
+    await refreshAll(); toast(`${todo.length.toLocaleString("fa-IR")} آزمون به‌روز شد`);
+  });
+});
+
 $("#btnBackup").addEventListener("click", async () => {
   const obj = await buildBackupObject();
   const blob = new Blob([JSON.stringify(obj, null, 2)], { type: "application/json" });

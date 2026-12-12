@@ -279,6 +279,8 @@ a.plink{color:var(--primary);cursor:pointer;text-decoration:underline;text-under
 .dp{position:relative}
 .dp-row{display:flex;gap:6px;align-items:center}
 .dp-row .dp-j{flex:1;min-width:0;direction:ltr;text-align:right}
+.dp-x{padding:8px 10px;font-size:13px;flex:none;color:var(--muted)}
+.dp-x[hidden]{display:none}
 .dp-row .dp-open{padding:8px 12px;font-size:16px;flex:none}
 .dp-g{margin-top:3px;font-size:12px;color:var(--muted);text-align:right;min-height:1em}
 /* calendar opens as a full-width popup over the form, so the form fields don't move */
@@ -317,3 +319,4 @@ a.plink{color:var(--primary);cursor:pointer;text-decoration:underline;text-under
 small.g{color:var(--muted);font-size:11px;font-weight:400;display:inline-block;margin-inline-start:4px}
 .copy-field{display:flex;gap:6px;align-items:center}
 .copy-field input{flex:1;min-width:0}
+@media (max-width:520px){form .row.date-time{grid-template-columns:1fr}}
