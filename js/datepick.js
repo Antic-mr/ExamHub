@@ -17,6 +17,7 @@ function html(name, value, opts = {}) {
   return `<div class="dp" data-dp>
     <div class="dp-row">
       <input name="${esc(name)}" ${opts.id ? `id="${esc(opts.id)}"` : ""} class="dp-j" inputmode="numeric" autocomplete="off" placeholder="${esc(opts.placeholder || "1405/09/20")}" value="${esc(value || "")}">
+      <button type="button" class="btn secondary dp-x" aria-label="پاک کردن تاریخ">✕</button>
       <button type="button" class="btn secondary dp-open" aria-label="انتخاب از تقویم">📅</button>
     </div>
     <div class="dp-g" dir="ltr"></div>
@@ -74,6 +75,10 @@ function wireOne(root) {
     jin.dispatchEvent(new Event("change", { bubbles: true }));
     pop.hidden = true;
   }
+  const xb = root.querySelector(".dp-x");
+  const showX = () => { xb.hidden = !jin.value; };
+  jin.addEventListener("input", showX); jin.addEventListener("change", showX); showX();
+  xb.addEventListener("click", () => setJ(null));
   root.querySelector(".dp-open").addEventListener("click", () => { pop.hidden ? open() : (pop.hidden = true); });
   pop.addEventListener("click", (ev) => {
     if (ev.target === pop) { pop.hidden = true; return; } // tap on the dimmed backdrop closes it

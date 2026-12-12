@@ -23,6 +23,9 @@ function toast(msg) {
   const t = $("#toast"); t.textContent = msg; t.classList.add("show");
   clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove("show"), 2200);
 }
+// amount is toman unless the exam says currency "usd"; dollars are shown, never added to toman totals
+const isUsd = (e) => e && e.currency === "usd";
+const moneyText = (e) => fmtMoney(e.amount) + (isUsd(e) ? " دلار" : " تومان");
 function fmtMoney(n) { n = Number(n) || 0; return n.toLocaleString("en-US"); }
 // Gregorian "YYYY-MM-DD" for a Jalali [y,m,d]
 function gregStr(j) { try { return DatePick.gregorianOf(j); } catch (_) { return ""; } }
@@ -48,7 +51,7 @@ const STATUS_ALIASES = { "انجام‌شده": "done", "لغوشده": "cancell
 // kind drives dashboard counts and calendar colours: open = waiting for the exam day, past = exam taken,
 // hold = not decided yet, bad = did not happen.
 const STATUS_KIND = { requested: "hold", registered: "open", upcoming: "open", rescheduled: "open", done: "past", awaiting: "past", success: "past", suspended: "hold", banned: "bad", cancelled: "bad", cancelled_by: "bad" };
-$("#examStatusFilter").insertAdjacentHTML("beforeend", `<option value="__stale">⚠ پیش‌رو با تاریخ گذشته</option>` + Object.entries(STATUS_LABEL).map(([k, v]) => `<option value="${k}">${v}</option>`).join(""));
+$("#examStatusFilter").insertAdjacentHTML("beforeend", `<option value="__stale">⚠ پیش‌رو با تاریخ گذشته</option><option value="__noperson">بدون استاد یا معرف</option>` + Object.entries(STATUS_LABEL).map(([k, v]) => `<option value="${k}">${v}</option>`).join(""));
 $("#repStatus").insertAdjacentHTML("beforeend", Object.entries(STATUS_LABEL).map(([k, v]) => `<option value="${k}">${v}</option>`).join(""));
 
 /* ---------------------------------------------------------------------- */
@@ -246,6 +249,7 @@ function isAhead(e) {
   if (!e.examDateJ) return true;
   return jalaliValue(e.examDateJ) >= jalaliValue(Jalali.fromDate(new Date()));
 }
+const noPerson = (e) => !e.teacherId || !e.referrerId;
 function overdueFilterValue() { return DATA.exams.some(isStale) ? "__stale" : ""; }
 const isOpen = (e) => STATUS_KIND[e.status] === "open";
 // "open" status (registered / upcoming / rescheduled) but the date has already passed
@@ -254,7 +258,8 @@ const chipHtml = (e) => `<span class="chip ${e.status}${isStale(e) ? " stale" : 
 
 function suspiciousDateExams() {
   const y = Jalali.fromDate(new Date())[0];
-  return DATA.exams.filter(e => e.examDateJ && Math.abs(e.examDateJ[0] - y) > 2);
+  // a year after next is surely a typo; past years are real history (imported data starts in 1402), only absurd ones count
+  return DATA.exams.filter(e => e.examDateJ && (e.examDateJ[0] > y + 1 || e.examDateJ[0] < y - 10));
 }
 function renderDashboard() {
   $("#statApplicants").textContent = DATA.applicants.length;
@@ -268,8 +273,7 @@ function renderDashboard() {
     odd ? `⚠️ ${odd} آزمون سال مشکوک دارند (احتمالاً غلط تایپی)` : "",
   ].filter(Boolean).join(" — ") + " — برای بررسی بزنید";
   $("#statDone").textContent = DATA.exams.filter(e => STATUS_KIND[e.status] === "past").length;
-  const totalAmount = DATA.exams.reduce((s, e) => s + (Number(e.amount) || 0), 0);
-  $("#statAmount").textContent = fmtMoney(totalAmount);
+  $("#statSuccess").textContent = DATA.exams.filter(e => e.status === "success").length;
 
   const todayJ = Jalali.fromDate(new Date());
   const todayStr = Jalali.format(...todayJ);
@@ -602,7 +606,7 @@ function renderPersonPage() {
     body += `<div class="card"><div class="flex-between"><h3>سوابق آزمون (${exams.length.toLocaleString("fa-IR")})</h3><button class="btn sm" id="ppAddExam">+ آزمون جدید</button></div>
       ${exams.length ? exams.map(e => `<div class="list-item" data-open-exam="${e.id}"><div class="main">
         <div class="title">${esc(e.examType || "")} ${statusChip(e)}</div>
-        <div class="sub">${esc(examDateText(e))}${e.teacherId ? " · استاد: " + personLink("teachers", e.teacherId, getTeacher(e.teacherId)?.name) : ""}${e.referrerId ? " · معرف: " + personLink("referrers", e.referrerId, getReferrer(e.referrerId)?.name) : ""}${Number(e.amount) ? " · " + fmtMoney(e.amount) + " تومان" : ""}</div>
+        <div class="sub">${esc(examDateText(e))}${e.teacherId ? " · استاد: " + personLink("teachers", e.teacherId, getTeacher(e.teacherId)?.name) : ""}${e.referrerId ? " · معرف: " + personLink("referrers", e.referrerId, getReferrer(e.referrerId)?.name) : ""}${Number(e.amount) ? " · " + moneyText(e) : ""}</div>
         ${e.result ? `<div class="sub">نتیجه: ${esc(e.result)}</div>` : ""}
         ${e.accountUser ? `<div class="sub">نام کاربری: <span dir="ltr">${esc(e.accountUser)}</span></div>` : ""}</div><span class="muted">‹</span></div>`).join("") : `<div class="empty">آزمونی ثبت نشده.</div>`}</div>`;
   } else {
@@ -690,7 +694,7 @@ const examsView = ListView($("#examsList"), {
     const q = ($("#searchExam").value || "").trim().toLowerCase();
     const st = $("#examStatusFilter").value, tp = $("#examTypeFilter").value.toLowerCase();
     return DATA.exams.filter(e =>
-      (!st || (st === "__stale" ? isStale(e) : e.status === st)) && (!tp || (e.examType || "").trim().toLowerCase() === tp) &&
+      (!st || (st === "__stale" ? isStale(e) : st === "__noperson" ? noPerson(e) : e.status === st)) && (!tp || (e.examType || "").trim().toLowerCase() === tp) &&
       matchQ(q, applicantName(getApplicant(e.applicantId)), getTeacher(e.teacherId)?.name, getReferrer(e.referrerId)?.name, e.result, e.notes, e.accountUser));
   },
   columns: [
@@ -701,7 +705,7 @@ const examsView = ListView($("#examsList"), {
     { key: "status", label: "وضعیت", badge: true, sort: (e) => STATUS_ORDER.indexOf(e.status), render: chipHtml },
     { key: "teacher", label: "استاد", sort: (e) => getTeacher(e.teacherId)?.name || "", render: (e) => dashIfEmpty(getTeacher(e.teacherId)?.name) },
     { key: "referrer", label: "معرف", sort: (e) => getReferrer(e.referrerId)?.name || "", render: (e) => dashIfEmpty(getReferrer(e.referrerId)?.name) },
-    { key: "amount", label: "مبلغ (تومان)", sort: (e) => Number(e.amount) || 0, render: (e) => Number(e.amount) ? fmtMoney(e.amount) : "" },
+    { key: "amount", label: "مبلغ", sort: (e) => Number(e.amount) || 0, render: (e) => Number(e.amount) ? moneyText(e) : "" },
     { key: "result", label: "نتیجه", sort: (e) => e.result || "", render: (e) => dashIfEmpty(e.result) },
   ],
 });
@@ -790,9 +794,9 @@ function examFormHtml(e = {}, fixedApplicantId) {
           ${Object.entries(STATUS_LABEL).map(([k,v])=>`<option value="${k}" ${e.status===k?"selected":""}>${v}</option>`).join("")}
         </select></div>
       </div>
-      <div class="row">
+      <div class="row date-time">
         <div><label>تاریخ آزمون (شمسی / میلادی)</label>${DatePick.html("examDateJStr", dateStr)}</div>
-        <div><label>ساعت</label><input name="examTime" type="time" value="${esc(e.examTime||"")}"></div>
+        <div><label>ساعت</label><div class="copy-field"><input name="examTime" type="time" value="${esc(e.examTime||"")}"><button type="button" class="btn secondary dp-x" data-clear-input="examTime" aria-label="پاک کردن ساعت">✕</button></div></div>
       </div>
       <div class="row">
         <div><label>استاد</label><select name="teacherId">${teacherOptions(e.teacherId)}</select></div>
@@ -802,7 +806,7 @@ function examFormHtml(e = {}, fixedApplicantId) {
         <div><label>نام کاربری (سایت آزمون)</label><div class="copy-field"><input name="accountUser" dir="ltr" autocomplete="off" value="${esc(e.accountUser||"")}"><button type="button" class="btn sm ghost" data-copy-input="accountUser">کپی</button></div></div>
         <div><label>رمز عبور</label><div class="copy-field"><input name="accountPass" dir="ltr" autocomplete="off" value="${esc(e.accountPass||"")}"><button type="button" class="btn sm ghost" data-copy-input="accountPass">کپی</button></div></div>
       </div>
-      <label>مبلغ دریافتی (تومان)</label><input name="amount" type="number" min="0" value="${e.amount||""}">
+      <label>مبلغ دریافتی</label><div class="copy-field"><input name="amount" type="number" min="0" value="${e.amount||""}"><select name="currency" class="cur-sel"><option value="">تومان</option><option value="usd" ${isUsd(e) ? "selected" : ""}>دلار</option></select></div>
       <label>نتیجه / نمره</label><input name="result" value="${esc(e.result||"")}">
       <label>توضیحات</label><textarea name="notes">${esc(e.notes||"")}</textarea>
       <div class="modal-actions">
@@ -837,6 +841,7 @@ function openExamForm(id, fixedApplicantId, defaults) {
       teacherId: fd.get("teacherId") || "",
       referrerId: fd.get("referrerId") || "",
       amount: Number(fd.get("amount")) || 0,
+      currency: fd.get("currency") || "",
       result: fd.get("result").trim(),
       accountUser: fd.get("accountUser").trim(),
       accountPass: fd.get("accountPass").trim(),
@@ -869,6 +874,8 @@ function openExamForm(id, fixedApplicantId, defaults) {
 const accountKind = (t) => (/toefl|gre/i.test(t || "") ? "ets" : String(t || "").trim().toLowerCase());
 function wireExamAccount(f, e) {
   f.addEventListener("click", (ev) => {
+    const c = ev.target.closest("[data-clear-input]");
+    if (c) { f.querySelector(`[name="${c.dataset.clearInput}"]`).value = ""; return; }
     const b = ev.target.closest("[data-copy-input]"); if (!b) return;
     const v = f.querySelector(`[name="${b.dataset.copyInput}"]`).value; if (!v) return;
     navigator.clipboard?.writeText(v).then(() => toast("کپی شد")).catch(() => toast("کپی نشد"));
@@ -975,8 +982,9 @@ function runReport() {
     return true;
   }).sort((a,b)=>examSortKey(a)-examSortKey(b));
   lastReportRows = list;
-  const totalAmount = list.reduce((s,e)=>s+(Number(e.amount)||0),0);
-  $("#reportSummary").textContent = `تعداد: ${list.length} | مجموع دریافتی: ${fmtMoney(totalAmount)} تومان`;
+  const totalAmount = list.filter(e=>!isUsd(e)).reduce((s,e)=>s+(Number(e.amount)||0),0);
+  const totalUsd = list.filter(isUsd).reduce((s,e)=>s+(Number(e.amount)||0),0);
+  $("#reportSummary").textContent = `تعداد: ${list.length} | مجموع دریافتی: ${fmtMoney(totalAmount)} تومان` + (totalUsd ? ` + ${fmtMoney(totalUsd)} دلار` : "");
   $("#reportTable thead").innerHTML = `<tr><th>متقاضی</th><th>نوع</th><th>تاریخ شمسی</th><th>تاریخ میلادی</th><th>وضعیت</th><th>استاد</th><th>معرف</th><th>مبلغ</th><th>نتیجه</th></tr>`;
   $("#reportTable tbody").innerHTML = list.map(e => `<tr>
     <td>${esc(applicantName(getApplicant(e.applicantId)))}</td>
@@ -986,7 +994,7 @@ function runReport() {
     <td>${STATUS_LABEL[e.status]||""}</td>
     <td>${esc(getTeacher(e.teacherId)?.name||"")}</td>
     <td>${esc(getReferrer(e.referrerId)?.name||"")}</td>
-    <td>${fmtMoney(e.amount)}</td>
+    <td>${Number(e.amount) ? moneyText(e) : ""}</td>
     <td>${esc(e.result||"")}</td>
   </tr>`).join("");
 }
@@ -1013,6 +1021,7 @@ $("#btnExportExcel").addEventListener("click", async () => {
     "استاد": getTeacher(e.teacherId)?.name || "",
     "معرف": getReferrer(e.referrerId)?.name || "",
     "مبلغ": e.amount || 0,
+    "واحد": isUsd(e) ? "دلار" : "تومان",
     "نتیجه": e.result || "",
     "نام کاربری": e.accountUser || "",
     "رمز عبور": e.accountPass || "",
@@ -1279,6 +1288,20 @@ async function buildBackupObject() {
     examTypes: (await storeAll("examTypes")).filter(isLive),
   };
 }
+// old imported exams keep the exam-site login inside notes: "… کاربری=USER رمز=PASS | …"
+function credsFromNotes(notes) {
+  const m = /کاربری=(\S*)\s+رمز=(.*?)(?:\s+\|\s|$)/.exec(notes || "");
+  return m ? { user: m[1].trim(), pass: m[2].trim() } : null;
+}
+$("#btnCredsFromNotes").addEventListener("click", () => {
+  const todo = DATA.exams.map(e => ({ e, c: !e.accountUser && !e.accountPass && credsFromNotes(e.notes) })).filter(x => x.c && (x.c.user || x.c.pass));
+  if (!todo.length) { toast("آزمونی برای انتقال پیدا نشد"); return; }
+  confirmDialog(`نام کاربری و رمز ${todo.length.toLocaleString("fa-IR")} آزمون از توضیحات به فیلدها منتقل شود؟`, async () => {
+    for (const { e, c } of todo) await storePut("exams", { ...e, accountUser: c.user, accountPass: c.pass });
+    await refreshAll(); toast(`${todo.length.toLocaleString("fa-IR")} آزمون به‌روز شد`);
+  });
+});
+
 $("#btnBackup").addEventListener("click", async () => {
   const obj = await buildBackupObject();
   const blob = new Blob([JSON.stringify(obj, null, 2)], { type: "application/json" });
@@ -1320,7 +1343,7 @@ $("#fileRestore").addEventListener("change", async (ev) => {
 /* ---------------------------------------------------------------------- */
 const SCHEMA = {
   applicants: { sheet: "Applicants", cols: ["id","firstName","lastName","phone","email","passportNumber","birthDateJ","nationality","notes","createdAt","updatedAt","deleted"] },
-  exams: { sheet: "Exams", cols: ["id","applicantId","applicantName","examType","status","examDate","examTime","teacherId","teacherName","referrerId","referrerName","amount","result","notes","history","createdAt","updatedAt","deleted","accountUser","accountPass"] },
+  exams: { sheet: "Exams", cols: ["id","applicantId","applicantName","examType","status","examDate","examTime","teacherId","teacherName","referrerId","referrerName","amount","result","notes","history","createdAt","updatedAt","deleted","accountUser","accountPass","currency"] },
   teachers: { sheet: "Teachers", cols: ["id","name","phone","notes","updatedAt","deleted"] },
   referrers: { sheet: "Referrers", cols: ["id","name","phone","notes","updatedAt","deleted"] },
   examTypes: { sheet: "ExamTypes", cols: ["id","name","updatedAt","deleted"] },
@@ -1349,7 +1372,7 @@ function toRow(store, r, ctx) {
       referrerId: r.referrerId || "", referrerName: ctx.referrers.get(r.referrerId)?.name || "",
       amount: String(r.amount || 0), result: r.result || "", notes: r.notes || "",
       history: JSON.stringify(r.history || []), createdAt: r.createdAt || "",
-      accountUser: r.accountUser || "", accountPass: r.accountPass || "", ...tail };
+      accountUser: r.accountUser || "", accountPass: r.accountPass || "", currency: r.currency || "", ...tail };
   }
   if (store === "examTypes") return { id: r.id, name: r.name || "", ...tail };
   return { id: r.id, name: r.name || "", phone: r.phone || "", notes: r.notes || "", ...tail };
@@ -1376,7 +1399,7 @@ function fromRow(store, row) {
       teacherId: s("teacherId"), referrerId: s("referrerId"),
       amount: Number(toLatinDigits(s("amount")).replace(/[,٬\s]/g, "")) || 0,
       result: s("result"), notes: s("notes"), history, createdAt: s("createdAt") || updatedAt,
-      accountUser: s("accountUser"), accountPass: s("accountPass"), updatedAt };
+      accountUser: s("accountUser"), accountPass: s("accountPass"), currency: s("currency").trim().toLowerCase(), updatedAt };
   }
   if (store === "examTypes") return { id, name: s("name"), updatedAt };
   return { id, name: s("name"), phone: s("phone"), notes: s("notes"), updatedAt };
@@ -1546,6 +1569,7 @@ $("#btnSync").addEventListener("click", () => {
   if (!syncCfg) { showView("settings"); toast("برای همگام‌سازی، آدرس و توکن را در تنظیمات وارد کنید"); return; }
   syncNow();
 });
+$("#statSuccessTile").addEventListener("click", () => { $("#examStatusFilter").value = "success"; showView("exams"); });
 $("#overdueNote").addEventListener("click", () => { $("#examStatusFilter").value = overdueFilterValue(); showView("exams"); });
 window.addEventListener("online", () => syncNow());
 document.addEventListener("visibilitychange", () => {

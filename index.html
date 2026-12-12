@@ -27,7 +27,7 @@
       <div class="stat"><div class="num" id="statApplicants">0</div><div class="lbl">کل متقاضیان</div></div>
       <div class="stat"><div class="num" id="statUpcoming">0</div><div class="lbl">آزمون پیش‌رو</div></div>
       <div class="stat"><div class="num" id="statDone">0</div><div class="lbl">آزمون داده‌شده</div></div>
-      <div class="stat"><div class="num" id="statAmount">0</div><div class="lbl">مجموع دریافتی (تومان)</div></div>
+      <div class="stat" id="statSuccessTile" style="cursor:pointer"><div class="num" id="statSuccess">0</div><div class="lbl">آزمون موفق</div></div>
     </div>
     <div id="overdueNote" class="card" style="display:none; cursor:pointer; font-size:13px; border-color:var(--warn)"></div>
     <div class="card">
@@ -205,6 +205,11 @@
       <button class="btn block mb8" id="btnBackup">⬇️ تهیه پشتیبان (JSON)</button>
       <input type="file" id="fileRestore" accept="application/json" style="display:none" />
       <button class="btn secondary block" id="btnRestore">⬆️ بازیابی از پشتیبان</button>
+    </div>
+    <div class="card">
+      <h2>دادهٔ قدیمی</h2>
+      <p class="small muted">نام کاربری و رمزی که در توضیحات آزمون‌های واردشده («کاربری=… رمز=…») هست، به فیلدهای نام کاربری و رمز همان آزمون منتقل می‌شود. فقط آزمون‌هایی که این فیلدها را خالی دارند؛ توضیحات دست نمی‌خورد.</p>
+      <button class="btn secondary block" id="btnCredsFromNotes">انتقال نام کاربری و رمز از توضیحات</button>
     </div>
     <div class="card">
       <h2>درباره و وضعیت</h2>
