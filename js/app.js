@@ -257,7 +257,8 @@ const chipHtml = (e) => `<span class="chip ${e.status}${isStale(e) ? " stale" : 
 
 function suspiciousDateExams() {
   const y = Jalali.fromDate(new Date())[0];
-  return DATA.exams.filter(e => e.examDateJ && Math.abs(e.examDateJ[0] - y) > 2);
+  // a year after next is surely a typo; past years are real history (imported data starts in 1402), only absurd ones count
+  return DATA.exams.filter(e => e.examDateJ && (e.examDateJ[0] > y + 1 || e.examDateJ[0] < y - 10));
 }
 function renderDashboard() {
   $("#statApplicants").textContent = DATA.applicants.length;
