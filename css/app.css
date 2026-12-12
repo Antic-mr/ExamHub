@@ -314,3 +314,5 @@ a.plink{color:var(--primary);cursor:pointer;text-decoration:underline;text-under
 .role-opt{display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border:1px solid var(--border);border-radius:20px;font-size:14px;margin:0;cursor:pointer;background:var(--surface)}
 .role-opt input{width:auto;margin:0}
 small.g{color:var(--muted);font-size:11px;font-weight:400;display:inline-block;margin-inline-start:4px}
+.copy-field{display:flex;gap:6px;align-items:center}
+.copy-field input{flex:1;min-width:0}

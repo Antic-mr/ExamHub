@@ -26,7 +26,7 @@
 ## مدل داده (IndexedDB، همه با `id`, `updatedAt`, و `deleted` برای حذف نرم)
 - `applicants`: `firstName,lastName,phone,email,passportNumber,birthDateJ,nationality,notes,createdAt`
 - `teachers` / `referrers`: `name,phone,notes`
-- `exams`: `applicantId,examType,examDateJ:[y,m,d] شمسی,examTime,status,teacherId,referrerId,amount,result,notes,history[]`
+- `exams`: `applicantId,examType,examDateJ:[y,m,d] شمسی,examTime,status,teacherId,referrerId,amount,result,notes,history[],accountUser,accountPass` (نام کاربری/رمز سایت آزمون، مثل ستون‌های User Name/Password فایل اصلی «All Test»)
 - `examTypes`, `meta` (توکن/آدرس همگام‌سازی، مکان آخرین pull `_srv`).
 - یک شخص می‌تواند همزمان متقاضی و استاد و معرف باشد؛ این نقش‌ها **رکوردهای جدا در استورهای جدا** هستند که با شمارهٔ تلفن (۱۰ رقم آخر) یا نام یکی تلقی می‌شوند (`findTwin`).
 - تاریخ همیشه شمسی ذخیره می‌شود؛ میلادی فقط برای نمایش/خروجی محاسبه می‌شود.
@@ -52,6 +52,8 @@
 7. دیت‌پیکر شمسی+میلادی در فرم آزمون، تولد، و بازهٔ گزارش؛ تقویم با ماه/روز میلادی؛ تاریخ میلادی در لیست‌ها، داشبورد، گزارش، Excel (ستون جدا) و پیام‌های تلگرام.
 8. فرم «شخص جدید» با تیک چندنقشه (متقاضی/استاد/معرف) و افزودن نقش از فرم ویرایش؛ جلوگیری از شمارهٔ تکراری در همان نقش.
 9. جستجوی زنده متقاضی در فرم آزمون (نام/شماره، با ساخت سریع متقاضی جدید) و جستجو در انتخاب آزمونِ بخش پیام‌ها؛ جستجو ارقام فارسی/عربی و «ي/ك» را نرمال می‌کند (`normQ`/`matchQ`).
+
+10. نام کاربری و رمز عبور سایت آزمون روی هر آزمون (`accountUser/accountPass`) با دکمهٔ کپی؛ در آزمون جدید از آخرین آزمونِ همان متقاضی و همان نوع پر می‌شود (TOEFL و GRE یک اکانت ETS حساب می‌شوند، `accountKind`). در جستجو (فقط نام کاربری)، صفحهٔ شخص و Excel. در شیت دو ستون آخر Exams هستند (بعد از `deleted`). شمارهٔ نوبت، ETS ID و آدرس را مالک نخواست.
 
 ## تست
 اسکریپت‌های تست فقط در محیط ایجنت بودند و در مخزن نیستند؛ اگر لازم شد دوباره بساز:
