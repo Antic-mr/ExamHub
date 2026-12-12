@@ -731,7 +731,7 @@ const examsView = ListView($("#examsList"), {
     const st = $("#examStatusFilter").value, tp = $("#examTypeFilter").value.toLowerCase();
     return DATA.exams.filter(e =>
       (!st || (st === "__stale" ? isStale(e) : st === "__noperson" ? noPerson(e) : e.status === st)) && (!tp || (e.examType || "").trim().toLowerCase() === tp) &&
-      matchQ(q, applicantName(getApplicant(e.applicantId)), getTeacher(e.teacherId)?.name, getReferrer(e.referrerId)?.name, e.result, e.notes, e.accountUser));
+      matchQ(q, applicantName(getApplicant(e.applicantId)), applicantNameEn(getApplicant(e.applicantId)), getTeacher(e.teacherId)?.name, getReferrer(e.referrerId)?.name, e.result, e.notes, e.accountUser));
   },
   columns: [
     { key: "applicant", label: "متقاضی", primary: true, sort: (e) => applicantName(getApplicant(e.applicantId)), render: (e) => `<strong>${esc(applicantName(getApplicant(e.applicantId)))}</strong>` },
@@ -772,7 +772,7 @@ function wireApplicantPicker(root) {
   const choose = (id, name) => { hid.value = id; q.value = name; chosenName = name; list.hidden = true; q.classList.add("picked"); hid.dispatchEvent(new Event("change", { bubbles: true })); };
   const draw = () => {
     const term = q.value.trim();
-    const found = DATA.applicants.filter(a => matchQ(term, applicantName(a), a.phone))
+    const found = DATA.applicants.filter(a => matchQ(term, applicantName(a), applicantNameEn(a), a.phone))
       .sort((x, y) => applicantName(x).localeCompare(applicantName(y), "fa")).slice(0, 8);
     let h = found.map(a => `<button type="button" class="ap-item" data-id="${a.id}"><b>${esc(applicantName(a))}</b><small dir="ltr">${esc(a.phone || "")}</small></button>`).join("");
     if (term && !found.some(a => normQ(applicantName(a)) === normQ(term)))
