@@ -23,6 +23,9 @@ function toast(msg) {
   const t = $("#toast"); t.textContent = msg; t.classList.add("show");
   clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove("show"), 2200);
 }
+// amount is toman unless the exam says currency "usd"; dollars are shown, never added to toman totals
+const isUsd = (e) => e && e.currency === "usd";
+const moneyText = (e) => fmtMoney(e.amount) + (isUsd(e) ? " دلار" : " تومان");
 function fmtMoney(n) { n = Number(n) || 0; return n.toLocaleString("en-US"); }
 // Gregorian "YYYY-MM-DD" for a Jalali [y,m,d]
 function gregStr(j) { try { return DatePick.gregorianOf(j); } catch (_) { return ""; } }
@@ -268,7 +271,7 @@ function renderDashboard() {
     odd ? `⚠️ ${odd} آزمون سال مشکوک دارند (احتمالاً غلط تایپی)` : "",
   ].filter(Boolean).join(" — ") + " — برای بررسی بزنید";
   $("#statDone").textContent = DATA.exams.filter(e => STATUS_KIND[e.status] === "past").length;
-  const totalAmount = DATA.exams.reduce((s, e) => s + (Number(e.amount) || 0), 0);
+  const totalAmount = DATA.exams.filter(e => !isUsd(e)).reduce((s, e) => s + (Number(e.amount) || 0), 0);
   $("#statAmount").textContent = fmtMoney(totalAmount);
 
   const todayJ = Jalali.fromDate(new Date());
@@ -602,7 +605,7 @@ function renderPersonPage() {
     body += `<div class="card"><div class="flex-between"><h3>سوابق آزمون (${exams.length.toLocaleString("fa-IR")})</h3><button class="btn sm" id="ppAddExam">+ آزمون جدید</button></div>
       ${exams.length ? exams.map(e => `<div class="list-item" data-open-exam="${e.id}"><div class="main">
         <div class="title">${esc(e.examType || "")} ${statusChip(e)}</div>
-        <div class="sub">${esc(examDateText(e))}${e.teacherId ? " · استاد: " + personLink("teachers", e.teacherId, getTeacher(e.teacherId)?.name) : ""}${e.referrerId ? " · معرف: " + personLink("referrers", e.referrerId, getReferrer(e.referrerId)?.name) : ""}${Number(e.amount) ? " · " + fmtMoney(e.amount) + " تومان" : ""}</div>
+        <div class="sub">${esc(examDateText(e))}${e.teacherId ? " · استاد: " + personLink("teachers", e.teacherId, getTeacher(e.teacherId)?.name) : ""}${e.referrerId ? " · معرف: " + personLink("referrers", e.referrerId, getReferrer(e.referrerId)?.name) : ""}${Number(e.amount) ? " · " + moneyText(e) : ""}</div>
         ${e.result ? `<div class="sub">نتیجه: ${esc(e.result)}</div>` : ""}
         ${e.accountUser ? `<div class="sub">نام کاربری: <span dir="ltr">${esc(e.accountUser)}</span></div>` : ""}</div><span class="muted">‹</span></div>`).join("") : `<div class="empty">آزمونی ثبت نشده.</div>`}</div>`;
   } else {
@@ -701,7 +704,7 @@ const examsView = ListView($("#examsList"), {
     { key: "status", label: "وضعیت", badge: true, sort: (e) => STATUS_ORDER.indexOf(e.status), render: chipHtml },
     { key: "teacher", label: "استاد", sort: (e) => getTeacher(e.teacherId)?.name || "", render: (e) => dashIfEmpty(getTeacher(e.teacherId)?.name) },
     { key: "referrer", label: "معرف", sort: (e) => getReferrer(e.referrerId)?.name || "", render: (e) => dashIfEmpty(getReferrer(e.referrerId)?.name) },
-    { key: "amount", label: "مبلغ (تومان)", sort: (e) => Number(e.amount) || 0, render: (e) => Number(e.amount) ? fmtMoney(e.amount) : "" },
+    { key: "amount", label: "مبلغ", sort: (e) => Number(e.amount) || 0, render: (e) => Number(e.amount) ? moneyText(e) : "" },
     { key: "result", label: "نتیجه", sort: (e) => e.result || "", render: (e) => dashIfEmpty(e.result) },
   ],
 });
@@ -802,7 +805,7 @@ function examFormHtml(e = {}, fixedApplicantId) {
         <div><label>نام کاربری (سایت آزمون)</label><div class="copy-field"><input name="accountUser" dir="ltr" autocomplete="off" value="${esc(e.accountUser||"")}"><button type="button" class="btn sm ghost" data-copy-input="accountUser">کپی</button></div></div>
         <div><label>رمز عبور</label><div class="copy-field"><input name="accountPass" dir="ltr" autocomplete="off" value="${esc(e.accountPass||"")}"><button type="button" class="btn sm ghost" data-copy-input="accountPass">کپی</button></div></div>
       </div>
-      <label>مبلغ دریافتی (تومان)</label><input name="amount" type="number" min="0" value="${e.amount||""}">
+      <label>مبلغ دریافتی</label><div class="copy-field"><input name="amount" type="number" min="0" value="${e.amount||""}"><select name="currency" class="cur-sel"><option value="">تومان</option><option value="usd" ${isUsd(e) ? "selected" : ""}>دلار</option></select></div>
       <label>نتیجه / نمره</label><input name="result" value="${esc(e.result||"")}">
       <label>توضیحات</label><textarea name="notes">${esc(e.notes||"")}</textarea>
       <div class="modal-actions">
@@ -837,6 +840,7 @@ function openExamForm(id, fixedApplicantId, defaults) {
       teacherId: fd.get("teacherId") || "",
       referrerId: fd.get("referrerId") || "",
       amount: Number(fd.get("amount")) || 0,
+      currency: fd.get("currency") || "",
       result: fd.get("result").trim(),
       accountUser: fd.get("accountUser").trim(),
       accountPass: fd.get("accountPass").trim(),
@@ -977,8 +981,9 @@ function runReport() {
     return true;
   }).sort((a,b)=>examSortKey(a)-examSortKey(b));
   lastReportRows = list;
-  const totalAmount = list.reduce((s,e)=>s+(Number(e.amount)||0),0);
-  $("#reportSummary").textContent = `تعداد: ${list.length} | مجموع دریافتی: ${fmtMoney(totalAmount)} تومان`;
+  const totalAmount = list.filter(e=>!isUsd(e)).reduce((s,e)=>s+(Number(e.amount)||0),0);
+  const totalUsd = list.filter(isUsd).reduce((s,e)=>s+(Number(e.amount)||0),0);
+  $("#reportSummary").textContent = `تعداد: ${list.length} | مجموع دریافتی: ${fmtMoney(totalAmount)} تومان` + (totalUsd ? ` + ${fmtMoney(totalUsd)} دلار` : "");
   $("#reportTable thead").innerHTML = `<tr><th>متقاضی</th><th>نوع</th><th>تاریخ شمسی</th><th>تاریخ میلادی</th><th>وضعیت</th><th>استاد</th><th>معرف</th><th>مبلغ</th><th>نتیجه</th></tr>`;
   $("#reportTable tbody").innerHTML = list.map(e => `<tr>
     <td>${esc(applicantName(getApplicant(e.applicantId)))}</td>
@@ -988,7 +993,7 @@ function runReport() {
     <td>${STATUS_LABEL[e.status]||""}</td>
     <td>${esc(getTeacher(e.teacherId)?.name||"")}</td>
     <td>${esc(getReferrer(e.referrerId)?.name||"")}</td>
-    <td>${fmtMoney(e.amount)}</td>
+    <td>${Number(e.amount) ? moneyText(e) : ""}</td>
     <td>${esc(e.result||"")}</td>
   </tr>`).join("");
 }
@@ -1015,6 +1020,7 @@ $("#btnExportExcel").addEventListener("click", async () => {
     "استاد": getTeacher(e.teacherId)?.name || "",
     "معرف": getReferrer(e.referrerId)?.name || "",
     "مبلغ": e.amount || 0,
+    "واحد": isUsd(e) ? "دلار" : "تومان",
     "نتیجه": e.result || "",
     "نام کاربری": e.accountUser || "",
     "رمز عبور": e.accountPass || "",
@@ -1336,7 +1342,7 @@ $("#fileRestore").addEventListener("change", async (ev) => {
 /* ---------------------------------------------------------------------- */
 const SCHEMA = {
   applicants: { sheet: "Applicants", cols: ["id","firstName","lastName","phone","email","passportNumber","birthDateJ","nationality","notes","createdAt","updatedAt","deleted"] },
-  exams: { sheet: "Exams", cols: ["id","applicantId","applicantName","examType","status","examDate","examTime","teacherId","teacherName","referrerId","referrerName","amount","result","notes","history","createdAt","updatedAt","deleted","accountUser","accountPass"] },
+  exams: { sheet: "Exams", cols: ["id","applicantId","applicantName","examType","status","examDate","examTime","teacherId","teacherName","referrerId","referrerName","amount","result","notes","history","createdAt","updatedAt","deleted","accountUser","accountPass","currency"] },
   teachers: { sheet: "Teachers", cols: ["id","name","phone","notes","updatedAt","deleted"] },
   referrers: { sheet: "Referrers", cols: ["id","name","phone","notes","updatedAt","deleted"] },
   examTypes: { sheet: "ExamTypes", cols: ["id","name","updatedAt","deleted"] },
@@ -1365,7 +1371,7 @@ function toRow(store, r, ctx) {
       referrerId: r.referrerId || "", referrerName: ctx.referrers.get(r.referrerId)?.name || "",
       amount: String(r.amount || 0), result: r.result || "", notes: r.notes || "",
       history: JSON.stringify(r.history || []), createdAt: r.createdAt || "",
-      accountUser: r.accountUser || "", accountPass: r.accountPass || "", ...tail };
+      accountUser: r.accountUser || "", accountPass: r.accountPass || "", currency: r.currency || "", ...tail };
   }
   if (store === "examTypes") return { id: r.id, name: r.name || "", ...tail };
   return { id: r.id, name: r.name || "", phone: r.phone || "", notes: r.notes || "", ...tail };
@@ -1392,7 +1398,7 @@ function fromRow(store, row) {
       teacherId: s("teacherId"), referrerId: s("referrerId"),
       amount: Number(toLatinDigits(s("amount")).replace(/[,٬\s]/g, "")) || 0,
       result: s("result"), notes: s("notes"), history, createdAt: s("createdAt") || updatedAt,
-      accountUser: s("accountUser"), accountPass: s("accountPass"), updatedAt };
+      accountUser: s("accountUser"), accountPass: s("accountPass"), currency: s("currency").trim().toLowerCase(), updatedAt };
   }
   if (store === "examTypes") return { id, name: s("name"), updatedAt };
   return { id, name: s("name"), phone: s("phone"), notes: s("notes"), updatedAt };

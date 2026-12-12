@@ -320,3 +320,4 @@ small.g{color:var(--muted);font-size:11px;font-weight:400;display:inline-block;m
 .copy-field{display:flex;gap:6px;align-items:center}
 .copy-field input{flex:1;min-width:0}
 @media (max-width:520px){form .row.date-time{grid-template-columns:1fr}}
+.cur-sel{flex:0 0 auto;width:auto}
