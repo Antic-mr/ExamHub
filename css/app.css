@@ -279,10 +279,13 @@ a.plink{color:var(--primary);cursor:pointer;text-decoration:underline;text-under
 .dp{position:relative}
 .dp-row{display:flex;gap:6px;align-items:center}
 .dp-row .dp-j{flex:1;min-width:0;direction:ltr;text-align:right}
-.dp-x{padding:8px 10px;font-size:13px;flex:none;color:var(--muted)}
+.dp-x{padding:4px 8px;min-height:auto;font-size:12px;flex:none;color:var(--muted)}
+.dp-row .dp-j{cursor:pointer}
+.dp-navs{display:flex;gap:4px}
 .dp-x[hidden]{display:none}
 .dp-row .dp-open{padding:8px 12px;font-size:16px;flex:none}
-.dp-g{margin-top:3px;font-size:12px;color:var(--muted);text-align:right;min-height:1em}
+.dp-g span{display:block}
+.dp-g{margin-top:3px;font-size:12px;color:var(--muted);text-align:right;min-height:1em;line-height:1.5}
 /* calendar opens as a full-width popup over the form, so the form fields don't move */
 .dp-pop{position:fixed;inset:0;z-index:55;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:12px}
 .dp-card{width:100%;max-width:420px;border-radius:var(--radius);padding:12px;background:var(--surface);box-shadow:var(--shadow)}
@@ -319,5 +322,4 @@ a.plink{color:var(--primary);cursor:pointer;text-decoration:underline;text-under
 small.g{color:var(--muted);font-size:11px;font-weight:400;display:inline-block;margin-inline-start:4px}
 .copy-field{display:flex;gap:6px;align-items:center}
 .copy-field input{flex:1;min-width:0}
-@media (max-width:520px){form .row.date-time{grid-template-columns:1fr}}
 .cur-sel{flex:0 0 auto;width:auto}
