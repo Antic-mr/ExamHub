@@ -273,7 +273,7 @@ function renderDashboard() {
     odd ? `⚠️ ${odd} آزمون سال مشکوک دارند (احتمالاً غلط تایپی)` : "",
   ].filter(Boolean).join(" — ") + " — برای بررسی بزنید";
   $("#statDone").textContent = DATA.exams.filter(e => STATUS_KIND[e.status] === "past").length;
-  $("#statNoPerson").textContent = DATA.exams.filter(noPerson).length;
+  $("#statSuccess").textContent = DATA.exams.filter(e => e.status === "success").length;
 
   const todayJ = Jalali.fromDate(new Date());
   const todayStr = Jalali.format(...todayJ);
@@ -1569,7 +1569,7 @@ $("#btnSync").addEventListener("click", () => {
   if (!syncCfg) { showView("settings"); toast("برای همگام‌سازی، آدرس و توکن را در تنظیمات وارد کنید"); return; }
   syncNow();
 });
-$("#statNoPersonTile").addEventListener("click", () => { $("#examStatusFilter").value = "__noperson"; showView("exams"); });
+$("#statSuccessTile").addEventListener("click", () => { $("#examStatusFilter").value = "success"; showView("exams"); });
 $("#overdueNote").addEventListener("click", () => { $("#examStatusFilter").value = overdueFilterValue(); showView("exams"); });
 window.addEventListener("online", () => syncNow());
 document.addEventListener("visibilitychange", () => {
