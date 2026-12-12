@@ -51,7 +51,7 @@ const STATUS_ALIASES = { "انجام‌شده": "done", "لغوشده": "cancell
 // kind drives dashboard counts and calendar colours: open = waiting for the exam day, past = exam taken,
 // hold = not decided yet, bad = did not happen.
 const STATUS_KIND = { requested: "hold", registered: "open", upcoming: "open", rescheduled: "open", done: "past", awaiting: "past", success: "past", suspended: "hold", banned: "bad", cancelled: "bad", cancelled_by: "bad" };
-$("#examStatusFilter").insertAdjacentHTML("beforeend", `<option value="__stale">⚠ پیش‌رو با تاریخ گذشته</option>` + Object.entries(STATUS_LABEL).map(([k, v]) => `<option value="${k}">${v}</option>`).join(""));
+$("#examStatusFilter").insertAdjacentHTML("beforeend", `<option value="__stale">⚠ پیش‌رو با تاریخ گذشته</option><option value="__noperson">بدون استاد یا معرف</option>` + Object.entries(STATUS_LABEL).map(([k, v]) => `<option value="${k}">${v}</option>`).join(""));
 $("#repStatus").insertAdjacentHTML("beforeend", Object.entries(STATUS_LABEL).map(([k, v]) => `<option value="${k}">${v}</option>`).join(""));
 
 /* ---------------------------------------------------------------------- */
@@ -249,6 +249,7 @@ function isAhead(e) {
   if (!e.examDateJ) return true;
   return jalaliValue(e.examDateJ) >= jalaliValue(Jalali.fromDate(new Date()));
 }
+const noPerson = (e) => !e.teacherId || !e.referrerId;
 function overdueFilterValue() { return DATA.exams.some(isStale) ? "__stale" : ""; }
 const isOpen = (e) => STATUS_KIND[e.status] === "open";
 // "open" status (registered / upcoming / rescheduled) but the date has already passed
@@ -272,8 +273,7 @@ function renderDashboard() {
     odd ? `⚠️ ${odd} آزمون سال مشکوک دارند (احتمالاً غلط تایپی)` : "",
   ].filter(Boolean).join(" — ") + " — برای بررسی بزنید";
   $("#statDone").textContent = DATA.exams.filter(e => STATUS_KIND[e.status] === "past").length;
-  const totalAmount = DATA.exams.filter(e => !isUsd(e)).reduce((s, e) => s + (Number(e.amount) || 0), 0);
-  $("#statAmount").textContent = fmtMoney(totalAmount);
+  $("#statNoPerson").textContent = DATA.exams.filter(noPerson).length;
 
   const todayJ = Jalali.fromDate(new Date());
   const todayStr = Jalali.format(...todayJ);
@@ -694,7 +694,7 @@ const examsView = ListView($("#examsList"), {
     const q = ($("#searchExam").value || "").trim().toLowerCase();
     const st = $("#examStatusFilter").value, tp = $("#examTypeFilter").value.toLowerCase();
     return DATA.exams.filter(e =>
-      (!st || (st === "__stale" ? isStale(e) : e.status === st)) && (!tp || (e.examType || "").trim().toLowerCase() === tp) &&
+      (!st || (st === "__stale" ? isStale(e) : st === "__noperson" ? noPerson(e) : e.status === st)) && (!tp || (e.examType || "").trim().toLowerCase() === tp) &&
       matchQ(q, applicantName(getApplicant(e.applicantId)), getTeacher(e.teacherId)?.name, getReferrer(e.referrerId)?.name, e.result, e.notes, e.accountUser));
   },
   columns: [
@@ -1569,6 +1569,7 @@ $("#btnSync").addEventListener("click", () => {
   if (!syncCfg) { showView("settings"); toast("برای همگام‌سازی، آدرس و توکن را در تنظیمات وارد کنید"); return; }
   syncNow();
 });
+$("#statNoPersonTile").addEventListener("click", () => { $("#examStatusFilter").value = "__noperson"; showView("exams"); });
 $("#overdueNote").addEventListener("click", () => { $("#examStatusFilter").value = overdueFilterValue(); showView("exams"); });
 window.addEventListener("online", () => syncNow());
 document.addEventListener("visibilitychange", () => {
