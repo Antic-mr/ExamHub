@@ -19,7 +19,7 @@ function html(name, value, opts = {}) {
       <input name="${esc(name)}" ${opts.id ? `id="${esc(opts.id)}"` : ""} class="dp-j" inputmode="numeric" autocomplete="off" placeholder="${esc(opts.placeholder || "1405/09/20")}" value="${esc(value || "")}">
       <button type="button" class="btn secondary dp-open" aria-label="انتخاب از تقویم">📅</button>
     </div>
-    <div class="dp-g"><span>میلادی:</span> <input type="date" class="dp-gin" dir="ltr" aria-label="تاریخ میلادی"></div>
+    <div class="dp-g" dir="ltr"></div>
     <div class="dp-pop" hidden></div>
   </div>`;
 }
@@ -27,21 +27,17 @@ function html(name, value, opts = {}) {
 function wireOne(root) {
   if (root.dataset.dpReady) return;
   root.dataset.dpReady = "1";
-  const jin = root.querySelector(".dp-j"), gin = root.querySelector(".dp-gin"), pop = root.querySelector(".dp-pop");
+  const jin = root.querySelector(".dp-j"), pop = root.querySelector(".dp-pop");
   let vy, vm; // month being viewed
-
-  const syncFromJ = () => {
+  const gout = root.querySelector(".dp-g");
+  const showG = () => { // read-only Gregorian equivalent under the field
     const j = Jalali.parse(jin.value);
-    gin.value = validJ(j) ? gregorianOf(j) : "";
+    if (!validJ(j)) { gout.textContent = ""; return; }
+    const g = Jalali.toDate(...j);
+    gout.textContent = `${g.getDate()} ${GMON[g.getMonth()]} ${g.getFullYear()}`;
   };
-  jin.addEventListener("input", syncFromJ);
-  gin.addEventListener("change", () => {
-    if (!gin.value) return;
-    const [y, m, d] = gin.value.split("-").map(Number);
-    jin.value = Jalali.format(...Jalali.toJalali(y, m, d));
-    jin.dispatchEvent(new Event("change", { bubbles: true }));
-  });
-  syncFromJ();
+  jin.addEventListener("input", showG); jin.addEventListener("change", showG);
+  showG();
 
   function draw() {
     const today = Jalali.fromDate(new Date());
@@ -59,13 +55,13 @@ function wireOne(root) {
       const isS = cur && cur[0] === vy && cur[1] === vm && cur[2] === d;
       cells += `<button type="button" class="dp-day ${isT ? "today" : ""} ${isS ? "sel" : ""}" data-d="${d}"><b>${fa(d)}</b><small dir="ltr">${g.getDate()}</small></button>`;
     }
-    pop.innerHTML = `<div class="dp-head">
+    pop.innerHTML = `<div class="dp-card"><div class="dp-head">
         <button type="button" class="icon-btn" data-nav="-1" aria-label="ماه قبل">›</button>
         <div class="dp-title"><b>${Jalali.MONTH_NAMES[vm - 1]} ${fa(vy)}</b><small dir="ltr">${gTitle}</small></div>
         <button type="button" class="icon-btn" data-nav="1" aria-label="ماه بعد">‹</button>
       </div>
       <div class="dp-grid">${cells}</div>
-      <div class="dp-foot"><button type="button" class="btn secondary" data-today="1">امروز</button><button type="button" class="btn secondary" data-clear="1">پاک کردن</button></div>`;
+      <div class="dp-foot"><button type="button" class="btn secondary" data-today="1">امروز</button><button type="button" class="btn secondary" data-clear="1">پاک کردن</button></div></div>`;
   }
   function open() {
     const cur = Jalali.parse(jin.value);
@@ -75,12 +71,12 @@ function wireOne(root) {
   }
   function setJ(j) {
     jin.value = j ? Jalali.format(...j) : "";
-    syncFromJ();
     jin.dispatchEvent(new Event("change", { bubbles: true }));
     pop.hidden = true;
   }
   root.querySelector(".dp-open").addEventListener("click", () => { pop.hidden ? open() : (pop.hidden = true); });
   pop.addEventListener("click", (ev) => {
+    if (ev.target === pop) { pop.hidden = true; return; } // tap on the dimmed backdrop closes it
     const t = ev.target.closest("button"); if (!t) return;
     if (t.dataset.nav) { vm += Number(t.dataset.nav); if (vm > 12) { vm = 1; vy++; } if (vm < 1) { vm = 12; vy--; } draw(); }
     else if (t.dataset.d) setJ([vy, vm, Number(t.dataset.d)]);
