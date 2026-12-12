@@ -19,6 +19,7 @@ function html(name, value, opts = {}) {
       <input name="${esc(name)}" ${opts.id ? `id="${esc(opts.id)}"` : ""} class="dp-j" inputmode="numeric" autocomplete="off" placeholder="${esc(opts.placeholder || "1405/09/20")}" value="${esc(value || "")}">
       <button type="button" class="btn secondary dp-open" aria-label="انتخاب از تقویم">📅</button>
     </div>
+    <div class="dp-g" dir="ltr"></div>
     <div class="dp-pop" hidden></div>
   </div>`;
 }
@@ -28,6 +29,15 @@ function wireOne(root) {
   root.dataset.dpReady = "1";
   const jin = root.querySelector(".dp-j"), pop = root.querySelector(".dp-pop");
   let vy, vm; // month being viewed
+  const gout = root.querySelector(".dp-g");
+  const showG = () => { // read-only Gregorian equivalent under the field
+    const j = Jalali.parse(jin.value);
+    if (!validJ(j)) { gout.textContent = ""; return; }
+    const g = Jalali.toDate(...j);
+    gout.textContent = `${g.getDate()} ${GMON[g.getMonth()]} ${g.getFullYear()}`;
+  };
+  jin.addEventListener("input", showG); jin.addEventListener("change", showG);
+  showG();
 
   function draw() {
     const today = Jalali.fromDate(new Date());

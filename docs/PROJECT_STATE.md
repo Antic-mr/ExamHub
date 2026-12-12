@@ -14,7 +14,7 @@
 | `index.html` | قالب صفحه‌ها (داشبورد، اشخاص، آزمون‌ها، تقویم، گزارش، پیام‌ها، تنظیمات) |
 | `css/app.css` | همهٔ استایل‌ها؛ رنگ‌ها از توکن‌های سبز-آبی سبک «صنفیار» |
 | `js/jalali.js` | تبدیل شمسی⇄میلادی، `Jalali.parse/format/toDate/fromDate/toGregorian/toJalali`، نام ماه‌ها |
-| `js/datepick.js` | `DatePick.html(name, value)` + `DatePick.wire(root)`: فیلد تاریخ شمسی با تقویم پاپ‌آپ تمام‌عرض (روزهای شمسی+میلادی)؛ فیلد میلادی جدا به خواست مالک حذف شد |
+| `js/datepick.js` | `DatePick.html(name, value)` + `DatePick.wire(root)`: فیلد تاریخ شمسی با تقویم پاپ‌آپ تمام‌عرض (روزهای شمسی+میلادی)؛ زیر فیلد، معادل میلادی فقط به‌صورت متن (`.dp-g`) نمایش داده می‌شود |
 | `js/list.js` | `ListView`: لیست قابل مرتب‌سازی (جدول در دسکتاپ، کارت در موبایل، «نمایش بیشتر») |
 | `js/contacts.js` | `PhoneContacts`: Contact Picker (اندروید) + خواندن vCard (آیفون)، نرمال‌سازی شمارهٔ ایران |
 | `js/app.js` | کل منطق (یک IIFE بزرگ): IndexedDB، همگام‌سازی، رندر همهٔ صفحه‌ها و فرم‌ها |
