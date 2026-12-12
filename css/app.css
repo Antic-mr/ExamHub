@@ -280,9 +280,9 @@ a.plink{color:var(--primary);cursor:pointer;text-decoration:underline;text-under
 .dp-row{display:flex;gap:6px;align-items:center}
 .dp-row .dp-j{flex:1;min-width:0;direction:ltr;text-align:right}
 .dp-row .dp-open{padding:8px 12px;font-size:16px;flex:none}
-.dp-g{display:flex;gap:6px;align-items:center;margin-top:4px;font-size:12px;color:var(--muted)}
-.dp-g .dp-gin{flex:1;min-width:0;padding:6px 8px;font-size:13px}
-.dp-pop{margin-top:6px;border:1px solid var(--border);border-radius:var(--radius);padding:8px;background:var(--surface)}
+/* calendar opens as a full-width popup over the form, so the form fields don't move */
+.dp-pop{position:fixed;inset:0;z-index:55;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:12px}
+.dp-card{width:100%;max-width:420px;border-radius:var(--radius);padding:12px;background:var(--surface);box-shadow:var(--shadow)}
 .dp-pop[hidden]{display:none}
 .dp-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
 .dp-title{display:flex;flex-direction:column;align-items:center;line-height:1.3}
