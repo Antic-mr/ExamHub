@@ -1,5 +1,5 @@
 // ExamHub Service Worker - offline shell caching
-const CACHE_NAME = "examhub-cache-v30";
+const CACHE_NAME = "examhub-cache-v31";
 const CORE_ASSETS = [
   "./",
   "./index.html",

@@ -193,9 +193,11 @@ function openModal(html) {
   DatePick.wire($("#modalContent"));
   $("#modalOverlay").classList.add("open");
 }
+let pendingReload = null; // set when a new app version arrived while a form was open
 function closeModal() {
   $("#modalOverlay").classList.remove("open");
   $("#modalContent").innerHTML = "";
+  if (pendingReload) setTimeout(pendingReload, 400);
 }
 $("#modalOverlay").addEventListener("click", (e) => { if (e.target.id === "modalOverlay") closeModal(); });
 
@@ -2006,13 +2008,20 @@ async function migrateStatuses() {
   if ("serviceWorker" in navigator) {
     const hadController = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" })
-      .then((reg) => reg.update()).catch(() => {});
-    // A new service worker took over: reload once so the new code runs now.
+      .then((reg) => {
+        reg.update();
+        // the app often stays open on the phone: look for a new version each time it comes back, and every 15 minutes
+        document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") reg.update().catch(() => {}); });
+        setInterval(() => reg.update().catch(() => {}), 15 * 60000);
+      }).catch(() => {});
+    // A new service worker took over: reload once so the new code runs now,
+    // but never under an open form (that would lose what is being typed): then right after it closes.
     let reloaded = false;
+    const reloadNow = () => { if (reloaded) return; reloaded = true; location.reload(); };
     navigator.serviceWorker.addEventListener("controllerchange", () => {
       if (!hadController || reloaded) return;
-      reloaded = true;
-      location.reload();
+      if ($("#modalOverlay").classList.contains("open")) { pendingReload = reloadNow; toast("نسخهٔ جدید آماده است؛ بعد از بستن این پنجره بارگذاری می‌شود"); }
+      else reloadNow();
     });
   }
 })();
