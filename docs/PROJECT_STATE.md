@@ -15,26 +15,28 @@
 | `css/app.css` | همهٔ استایل‌ها؛ رنگ‌ها از توکن‌های سبز-آبی سبک «صنفیار» |
 | `js/jalali.js` | تبدیل شمسی⇄میلادی، `Jalali.parse/format/toDate/fromDate/toGregorian/toJalali`، نام ماه‌ها |
 | `js/datepick.js` | `DatePick.html(name, value)` + `DatePick.wire(root)`: فیلد تاریخ شمسی با تقویم پاپ‌آپ تمام‌عرض (روزهای شمسی+میلادی)؛ زیر فیلد، معادل میلادی فقط به‌صورت متن (`.dp-g`) نمایش داده می‌شود |
+| `js/scores.js` | `Scores`: طرح نمرهٔ هر نوع آزمون (`schemeOf` از روی نام نوع)، فرم نمره (`formHtml/collect/wire`)، Overall خودکار، `summary`/`mainScore`، خواندن نتیجهٔ متنی قدیمی (`parseLegacy`). در Node هم `require` می‌شود |
 | `js/list.js` | `ListView`: لیست قابل مرتب‌سازی (جدول در دسکتاپ، کارت در موبایل، «نمایش بیشتر») |
 | `js/contacts.js` | `PhoneContacts`: Contact Picker (اندروید) + خواندن vCard (آیفون)، نرمال‌سازی شمارهٔ ایران |
 | `js/app.js` | کل منطق (یک IIFE بزرگ): IndexedDB، همگام‌سازی، رندر همهٔ صفحه‌ها و فرم‌ها |
 | `sw.js` | Service Worker (network-first) و کش پیش‌بارگذاری؛ **با هر تغییر فایل‌ها عدد `examhub-cache-vN` را زیاد کن** و فایل جدید را به لیست precache اضافه کن |. درخواست‌ها با `cache:"no-cache"` می‌روند (کش ۱۰ دقیقه‌ای GitHub Pages دور زده می‌شود) و با فعال شدن SW جدید صفحه یک بار خودکار reload می‌شود.
 | `manifest.webmanifest`, `icon-*.png` | نصب PWA |
 
-اسکریپت‌ها «کلاسیک» هستند (نه ES module)؛ ترتیب در `index.html`: jalali → datepick → list → contacts → app.
+اسکریپت‌ها «کلاسیک» هستند (نه ES module)؛ ترتیب در `index.html`: jalali → datepick → list → scores → contacts → app.
 
 ## مدل داده (IndexedDB، همه با `id`, `updatedAt`, و `deleted` برای حذف نرم)
 - `applicants`: `firstName,lastName` (فارسی، نام اصلی نمایش)`,firstNameEn,lastNameEn` (انگلیسی؛ در فرم‌ها اجباری، فقط وقتی نام فارسی نیست نمایش داده می‌شود)`,phone,email,passportNumber,birthDateJ,nationality,notes,createdAt`
 - `teachers` / `referrers`: `name,phone,notes`
-- `exams`: `applicantId,examType,examDateJ:[y,m,d] شمسی,examTime,status,teacherId,referrerId,amount,result,notes,history[],accountUser,accountPass` (نام کاربری/رمز سایت آزمون، مثل ستون‌های User Name/Password فایل اصلی «All Test»)
+- `exams`: `applicantId,examType,examDateJ:[y,m,d] شمسی,examTime,status,teacherId,referrerId,amount,currency,result,scores{},notes,history[],accountUser,accountPass` (نام کاربری/رمز سایت آزمون، مثل ستون‌های User Name/Password فایل اصلی «All Test»)
+- `scores`: شیء نمره‌ها بر اساس نوع آزمون؛ `overall` نمرهٔ اصلی است. IELTS: `L,R,W,S` (۰–۹، گام ۰٫۵، Overall = میانگین گردشده به ۰٫۵). TOEFL (فرمت جدید): `R,L,S,W` (۱–۶)، Overall همان‌طور، `t120` (معادل از ۱۲۰، دستی) و `cefr`. CENT-S: `rc,math,rtd,bio,chem,phys` هر کدام `_c/_i/_u` (درست/غلط/نزده) و `overall` = جمع درست‌ها (فقط همین نمره است). Duolingo: `overall` (۱۰–۱۶۰، دستی) + `lit,comp,conv,prod`. Language Cert: چهار مهارت ۰–۱۰۰ + Overall (میانگین گرد). GRE: `V,Q` (۱۳۰–۱۷۰)، `AW` (۰–۶)، Overall = V+Q. NATTI/TOLC/سایر: فقط `overall` آزاد. فیلد متنی `result` دست نمی‌خورد؛ متن قدیمی `5=5.5/6/3.5/5.5` یا `5.5/6/3.5/5.5=5` یعنی Overall = R/L/S/W.
 - `examTypes`, `meta` (توکن/آدرس همگام‌سازی، مکان آخرین pull `_srv`).
 - یک شخص می‌تواند همزمان متقاضی و استاد و معرف باشد؛ این نقش‌ها **رکوردهای جدا در استورهای جدا** هستند که با شمارهٔ تلفن (۱۰ رقم آخر) یا نام یکی تلقی می‌شوند (`findTwin`).
 - تاریخ همیشه شمسی ذخیره می‌شود؛ میلادی فقط برای نمایش/خروجی محاسبه می‌شود.
 
 ### وضعیت‌های آزمون (کلید ← برچسب ← نوع)
-`requested` متقاضی آزمون (hold) · `registered` ثبت‌نام شده (open) · `upcoming` پیش‌رو (open) · `rescheduled` تغییر تاریخ (open) · `done` آزمون داده (past) · `awaiting` منتظر نتیجه (past) · `success` موفق (past) · `suspended` معلق (hold) · `banned` بن شده (bad) · `cancelled` کنسل شده (bad) · `cancelled_by` کنسل کرده (bad).
-برچسب‌های قدیمی شیت (`انجام‌شده`، `لغوشده`) با `STATUS_ALIASES` نگاشت می‌شوند.
-«آزمون باز با تاریخ گذشته» (`isStale`) با چیپ هشدار نشان داده، از «پیش‌رو»ها کنار گذاشته و با فیلتر `__stale` قابل فهرست است؛ هنگام ذخیره پیشنهاد «آزمون داده» می‌شود.
+`requested` متقاضی آزمون (hold) · `upcoming` پیش‌رو (open) · `rescheduled` تغییر تاریخ (open) · `done` آزمون داده (past) · `awaiting` منتظر نتیجه (past) · `success` موفق (past) · `failed` ناموفق (past) · `suspended` معلق (hold) · `banned` بن شده (bad) · `cancelled` کنسل شده (bad) · `cancelled_by` کنسل کرده (bad).
+«ثبت‌نام شده» (`registered`) دسامبر ۲۰۲۶ حذف شد: `migrateStatuses()` هنگام شروع آن‌ها را «پیش‌رو» می‌کند و برچسبش در شیت هم با `STATUS_ALIASES` «پیش‌رو» خوانده می‌شود (مثل `انجام‌شده`، `لغوشده`).
+«تاریخ گذشته، تعیین‌تکلیف نشده» (`isStale`): وضعیت `requested/upcoming/rescheduled` با تاریخ گذشته. بنر قرمز داشبورد (`renderOverdueBanner`) با تعداد، دکمهٔ «نمایش آزمون‌ها» (فیلتر `__stale`) و اقدام سریع هر آزمون (آزمون داده / موفق / ناموفق / کنسل / تغییر تاریخ، `quickAction`؛ وضعیت قبلی در `history` با `previousStatus` می‌ماند). همین دکمه‌ها بالای فرم چنین آزمونی هم هست؛ هنگام ذخیره هم پیشنهاد «آزمون داده» می‌شود.
 
 ## همگام‌سازی (بسیار حساس — بدون تست دست نزن)
 - Apps Script Web App (Execute as Me / Anyone)، توکن در بدنهٔ POST (`text/plain`)، آخرین‌نوشتن‌برنده بر اساس `updatedAt` هر رکورد، حذف با tombstone، مکان‌نمای `_srv` برای pull.
@@ -68,8 +70,14 @@
 
 18. انواع آزمون در تنظیمات: تعداد آزمون هر نوع، «ویرایش» نام (نام همهٔ آزمون‌های آن نوع هم عوض می‌شود، چون آزمون نوع را با نام نگه می‌دارد؛ با نام تکراری، دو نوع یکی می‌شوند) و جلوگیری از حذف نوعی که آزمون دارد.
 
+19. نمرهٔ هر آزمون بر اساس نوعش (`js/scores.js`، بخش «مدل داده»): در فرم آزمون بالای «نتیجه (متن آزاد)»؛ با عوض کردن نوع آزمون فیلدها عوض می‌شوند؛ Overall خودکار ولی قابل ویرایش؛ با وارد کردن نمره راهنمای «موفق / ناموفق» می‌آید؛ اگر فیلدها خالی و متن نتیجه به شکل قدیمی باشد، موقع ذخیره خوانده می‌شود. نمره در لیست‌ها، صفحهٔ شخص، گزارش و Excel («نمره» و «جزئیات نمره»). در شیت دو ستون آخر Exams: `scores` (JSON) و `score` (نمرهٔ اصلی) — `Code.gs` ستون تازه را خودش بعد از `_srv` می‌سازد (مثل accountUser). تنظیمات ← دادهٔ قدیمی: «انتقال نتیجه‌های قدیمی به نمره‌ها».
+20. پیام‌ها: روز هفته + تاریخ شمسی (ارقام فارسی) + میلادی (روز هفته و ماه انگلیسی)، پر از ایموجی، با «نوع پیام»: بر اساس وضعیت / یادآوری روز قبل / صبح آزمون / نتیجه (`buildMessages`). کارت «یادآورها و هشدارها» در داشبورد: آزمون امروز و فردا (دکمهٔ «📨 پیام»: کپی یا اشتراک در تلگرام)، ۱۰ تا ۴۵ روز بعد از آزمون بدون نمره، تداخل/تکراری، «موفق بدون مبلغ».
+21. تداخل و تکراری (`clashesOf`): همان متقاضی + همان نوع + همان روز = تکراری؛ همان متقاضی همان روز یا همان استاد با کمتر از ۲ ساعت فاصله = تداخل. در فرم زنده نشان داده و موقع ذخیره پرسیده می‌شود (فقط اگر تاریخ/ساعت/استاد/متقاضی/نوع/وضعیت عوض شده). فیلترهای جدید آزمون‌ها: `__noscore`، `__nopay`، `__conflict`.
+22. گزارش: جمع مبلغ (بدهی) هر معرف و هر استاد برای آزمون‌های گزارش (کنسل/بن حساب نمی‌شوند؛ تومان و دلار جدا).
+23. پیشنهاد خودکار استاد/مبلغ را مالک **نمی‌خواهد**.
+
 ## تست
-اسکریپت‌های تست فقط در محیط ایجنت بودند و در مخزن نیستند؛ اگر لازم شد دوباره بساز:
+`npm install && npm test` (node:test + jsdom + fake-indexeddb، Node ≥ 22.22). پوشهٔ `tests/`: sync، statuses، jalali، smoke، scores، smart (۵۲ تست). `tests/helpers/mock-script.js` فقط پروتکل ping/sync را شبیه‌سازی می‌کند (Code.gs واقعی در مخزن نیست). برای عکس صفحه هنوز Chrome/playwright لازم است:
 - `jsdom` + `fake-indexeddb` با یک Sheets ساختگی که `Code.gs` واقعی را در `vm` اجرا می‌کند (برای همگام‌سازی).
 - Chrome headless (`/usr/bin/google-chrome` + playwright) روی `python3 -m http.server`: برای عکس صفحه (۳۹۰px موبایل و ۱۱۰۰px دسکتاپ) و تست `history` که در jsdom درست شبیه‌سازی نمی‌شود (دو بررسیِ «back/FAB» در jsdom مصنوعی‌اند؛ در Chrome واقعی درست است).
 - قبل از push: همگام‌سازی (۳۵ مورد)، وضعیت‌ها، صفحهٔ شخص، ویژگی‌های جدید (۲۴ مورد) و دود (smoke) را بگذران.
@@ -86,4 +94,4 @@
 - برچسب دقیق‌تر برای آزمون‌های وارد‌شدهٔ بن/استرداد که الان «کنسل شده» هستند (نیاز به داده‌ٔ شیت اصلی).
 - یک آزمون واردشده سال ۱۴۰۸ دارد (Mohammad Ali Hemmat Rafie، TOEFL، 1408/10/29؛ در فایل اصلی هم 2030 نوشته شده). هشدار «سال مشکوک» از این پس فقط سال بعد از سال آینده یا بیش از ۱۰ سال قبل را می‌گیرد (قبلاً ±۲ سال بود و ۷۶ آزمون درست ۱۴۰۲ را هم می‌گرفت).
 - رمزگذاری/قفل خودکار، عکس پاسپورت، OCR (پیشنهاد شده، انجام نشده).
-- تست‌های خودکار در مخزن نیستند.
+- `history` (back) و عکس صفحه فقط در Chrome واقعی آزموده می‌شوند، نه jsdom.
