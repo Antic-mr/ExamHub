@@ -1435,26 +1435,27 @@ function buildMessages(e, kind = "auto") {
   const when = [...examDateLines(e), e.examTime ? `⏰ ساعت: ${faNum(e.examTime)}` : ""].filter(Boolean);
   const result = sc ? `📊 نمره: ${sc}` : e.result ? `📊 نتیجه: ${e.result}` : "";
   const center = /center|مرکز/i.test(type);
-  // tips in Mahdi's own words (his sample, Dec 2026); an exam at a centre asks to be there early instead
+  /* The applicant (داوطلب) gets a formal message (Mahdi, Dec 2026): «شما», no casual wording, emojis only on the
+     detail lines. Layout kept from his sample: greeting, intro, details, two tips (ready early, passport), wish. */
   const tips = center
-    ? ["✅ لطفاً ۳۰ دقیقه زودتر در محل آزمون باش", "🛂 پاسپورتت رو همراهت داشته باش"]
-    : ["✅ لطفاً ۳۰ دقیقه قبل آماده باش", "🛂 پاسپورتت رو دم دستت بذار"];
+    ? ["✅ خواهشمند است ۳۰ دقیقه پیش از شروع آزمون در محل آزمون حضور داشته باشید.", "🛂 لطفاً گذرنامهٔ خود را همراه داشته باشید."]
+    : ["✅ خواهشمند است ۳۰ دقیقه پیش از شروع آزمون آماده باشید.", "🛂 لطفاً گذرنامهٔ خود را در دسترس داشته باشید."];
+  const WISH = "با آرزوی موفقیت 🌹";
   let intro, outro, body = [];
-  // reminders keep the layout of the details message: intro, «جزئیات آزمونت 👇», details, tips, wish
-  if (kind === "dayBefore") { intro = `⏰ یادآوری: فردا آزمون ${type} داری 📚\nجزئیات آزمونت 👇`; body = tips; outro = "😴 امشب خوب استراحت کن\n🍀 با آرزوی موفقیت 🌟"; }
-  else if (kind === "morning") { intro = `☀️ صبح بخیر! امروز روز آزمونته 💪\nجزئیات آزمونت 👇`; body = tips; outro = "🍀 با آرزوی موفقیت 🌟"; }
+  if (kind === "dayBefore") { intro = `یادآوری می‌شود که آزمون ${type} شما فردا برگزار خواهد شد. جزئیات آزمون به شرح زیر است:`; body = tips; outro = "خواهشمند است امشب به‌خوبی استراحت کنید.\n" + WISH; }
+  else if (kind === "morning") { intro = `آزمون ${type} شما امروز برگزار می‌شود. جزئیات آزمون به شرح زیر است:`; body = tips; outro = WISH; }
   else if (kind === "score") {
-    if (e.status === "success") { intro = `🎉🎉 تبریک! نتیجهٔ آزمون ${type} اومد 🥳`; outro = "👏 بهت افتخار می‌کنیم! 💐🌟"; }
-    else if (e.status === "failed") { intro = `نتیجهٔ آزمون ${type} اومد 📩`; outro = "💪 ناراحت نباش، دفعهٔ بعد حتماً بهتر میشه 🌱\n🤝 ما کنارتیم"; }
-    else { intro = `📩 نتیجهٔ آزمون ${type}`; outro = "🌹 هر سؤالی داشتی در خدمتم"; }
-  } else { intro = "امیدوارم حالتون خوب باشه 😊\nجزئیات آزمونت 👇"; body = isOpen(e) || e.status === "requested" ? tips : []; outro = "🍀 با آرزوی موفقیت 🌟"; }
+    if (e.status === "success") { intro = `با کمال مسرت، نتیجهٔ آزمون ${type} شما اعلام شد. این موفقیت را صمیمانه به شما تبریک عرض می‌کنیم.`; outro = "با احترام"; }
+    else if (e.status === "failed") { intro = `نتیجهٔ آزمون ${type} شما اعلام شد و به شرح زیر است:`; outro = "در صورت تمایل برای ثبت‌نام مجدد، در خدمت شما هستیم.\nبا احترام"; }
+    else { intro = `نتیجهٔ آزمون ${type} شما به شرح زیر است:`; outro = "در صورت هرگونه پرسش، در خدمت شما هستیم.\nبا احترام"; }
+  } else { intro = "جزئیات آزمون شما به شرح زیر است:"; body = isOpen(e) || e.status === "requested" ? tips : []; outro = WISH; }
 
   // null = line left out, "" = blank line; tidy() drops doubled blanks
   const tidy = (lines) => lines.filter(l => l !== null && l !== undefined)
     .filter((l, i, arr) => l !== "" || (i > 0 && arr[i - 1] !== "")).join("\n").trim();
   const opt = (v) => v || null;
   const applicant = tidy([
-    `سلام ${name} عزیز 🌹`, intro, "",
+    "با سلام و احترام", `${name} گرامی`, "", intro, "",
     `📝 آزمون: ${type}`, ...when, `📌 وضعیت: ${STATUS_LABEL[e.status] || ""}`, opt(result),
     "", ...body, "", outro,
   ]);
