@@ -27,7 +27,7 @@
 ## مدل داده (IndexedDB، همه با `id`, `updatedAt`, و `deleted` برای حذف نرم)
 - `applicants`: `firstName,lastName` (فارسی، نام اصلی نمایش)`,firstNameEn,lastNameEn` (انگلیسی؛ در فرم‌ها اجباری، فقط وقتی نام فارسی نیست نمایش داده می‌شود)`,phone,email,passportNumber,birthDateJ,nationality,notes,createdAt`
 - `teachers` / `referrers`: `name,phone,notes`
-- `exams`: `applicantId,examType,examDateJ:[y,m,d] شمسی,examTime,status,teacherId,referrerId,amount,currency,result,scores{},notes,history[],accountUser,accountPass` (نام کاربری/رمز سایت آزمون، مثل ستون‌های User Name/Password فایل اصلی «All Test»)
+- `exams`: `applicantId,examType,examDateJ:[y,m,d] شمسی,examTime,status,teacherId,referrerId,amount,currency,referrerFee,result,scores{},notes,history[],accountUser,accountPass` (نام کاربری/رمز سایت آزمون، مثل ستون‌های User Name/Password فایل اصلی «All Test»)
 - `scores`: شیء نمره‌ها بر اساس نوع آزمون؛ `overall` نمرهٔ اصلی است. IELTS: `L,R,W,S` (۰–۹، گام ۰٫۵، Overall = میانگین گردشده به ۰٫۵). TOEFL (فرمت جدید): `R,L,S,W` (۱–۶)، Overall همان‌طور، `t120` (معادل از ۱۲۰، دستی) و `cefr`. CENT-S: `rc,math,rtd,bio,chem,phys` هر کدام `_c/_i/_u` (درست/غلط/نزده) و `overall` = جمع درست‌ها (فقط همین نمره است). Duolingo: `overall` (۱۰–۱۶۰، دستی) + `lit,comp,conv,prod`. Language Cert: چهار مهارت ۰–۱۰۰ + Overall (میانگین گرد). GRE: `V,Q` (۱۳۰–۱۷۰)، `AW` (۰–۶)، Overall = V+Q. NATTI/TOLC/سایر: فقط `overall` آزاد. فیلد متنی `result` دست نمی‌خورد؛ متن قدیمی `5=5.5/6/3.5/5.5` یا `5.5/6/3.5/5.5=5` یعنی Overall = R/L/S/W.
 - `examTypes`, `meta` (توکن/آدرس همگام‌سازی، مکان آخرین pull `_srv`).
 - یک شخص می‌تواند همزمان متقاضی و استاد و معرف باشد؛ این نقش‌ها **رکوردهای جدا در استورهای جدا** هستند که با شمارهٔ تلفن (۱۰ رقم آخر) یا نام یکی تلقی می‌شوند (`findTwin`).
@@ -75,6 +75,7 @@
 21. تداخل و تکراری (`clashesOf`): همان متقاضی + همان نوع + همان روز = تکراری؛ همان متقاضی همان روز یا همان استاد با کمتر از ۲ ساعت فاصله = تداخل. در فرم زنده نشان داده و موقع ذخیره پرسیده می‌شود (فقط اگر تاریخ/ساعت/استاد/متقاضی/نوع/وضعیت عوض شده). فیلترهای جدید آزمون‌ها: `__noscore`، `__nopay`، `__conflict`.
 22. گزارش: جمع مبلغ (بدهی) هر معرف و هر استاد برای آزمون‌های گزارش (کنسل/بن حساب نمی‌شوند؛ تومان و دلار جدا).
 23. پیشنهاد خودکار استاد/مبلغ را مالک **نمی‌خواهد**.
+24. «سهم معرف» (`referrerFee`) روی هر آزمون، به همان واحد مبلغ آزمون؛ در فرم زیر مبلغ، در صفحهٔ شخص، Excel و ستون «سهم معرف» جدول معرف‌های گزارش. ستون آخر Exams در شیت.
 
 ## تست
 `npm install && npm test` (node:test + jsdom + fake-indexeddb، Node ≥ 22.22). پوشهٔ `tests/`: sync، statuses، jalali، smoke، scores، smart (۵۲ تست). `tests/helpers/mock-script.js` فقط پروتکل ping/sync را شبیه‌سازی می‌کند (Code.gs واقعی در مخزن نیست). برای عکس صفحه هنوز Chrome/playwright لازم است:

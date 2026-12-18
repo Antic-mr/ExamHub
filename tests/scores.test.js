@@ -113,6 +113,7 @@ test("scores go to the sheet as JSON plus the main score, and come back", async 
   const [row] = s.rows("Exams");
   assert.deepEqual(JSON.parse(row.scores), { R: 5.5, L: 6, S: 3.5, W: 5.5, overall: 5, t120: 100, cefr: "C1" });
   assert.equal(String(row.score), "5");
+  assert.equal(String(row.referrerFee), "", "no referrer share given");
   const B = await device({ server: s });
   await B.connect();
   const [e] = await B.live("exams");

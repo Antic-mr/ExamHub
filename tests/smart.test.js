@@ -117,7 +117,7 @@ test("success without an amount is flagged; report shows debts per referrer and 
   await d.addExam({ examType: "IELTS", status: "success", examDateJStr: d.jDate(-3), referrerId: r.id, teacherId: t.id, notes: "nopay" }, { applicantId: a.id });
   assert.match(d.toast(), /مبلغ ثبت نشده/);
   await d.addExam({ examType: "TOEFL", status: "success", examDateJStr: d.jDate(-4), referrerId: r.id, teacherId: t.id, amount: "1500000" }, { applicantId: b.id });
-  await d.addExam({ examType: "TOEFL", status: "upcoming", examDateJStr: d.jDate(4), referrerId: r.id, amount: "250", currency: "usd" }, { applicantId: b.id });
+  await d.addExam({ examType: "TOEFL", status: "upcoming", examDateJStr: d.jDate(4), referrerId: r.id, amount: "250", currency: "usd", referrerFee: "59" }, { applicantId: b.id });
   await d.addExam({ examType: "IELTS", status: "cancelled", examDateJStr: d.jDate(9), referrerId: r.id, amount: "999" }, { applicantId: a.id });
   d.click('.tab-btn[data-view="dashboard"]');
   assert.match(d.$("#smartList").textContent, /موفق است ولی مبلغ ثبت نشده/);
@@ -127,6 +127,9 @@ test("success without an amount is flagged; report shows debts per referrer and 
   assert.match(debts, /بدهی\) هر معرف/);
   assert.match(debts, /مهدی ربانی۲1,500,000250/, "two paid exams, toman and dollars apart, cancelled left out");
   assert.match(debts, /بدهی\) هر استاد/);
+  assert.match(debts, /59 دلار/, "referrer's share in the referrer table");
+  const fee = (await d.live("exams")).find(e => e.referrerFee);
+  assert.equal(fee.referrerFee, 59);
 });
 
 test("«ثبت‌نام شده» is gone: old exams on the device and rows from the sheet become «پیش‌رو»", async () => {
