@@ -412,8 +412,12 @@ function smartItems() {
   const items = [];
   const byKey = (a, b) => examSortKey(a) - examSortKey(b);
   const active = DATA.exams.filter(e => OVERDUE_STATUSES.includes(e.status));
-  for (const e of active.filter(e => daysUntil(e) === 0).sort(byKey)) items.push({ e, icon: "☀️", text: "امروز آزمون دارد — پیام صبح آزمون", msg: "morning" });
-  for (const e of active.filter(e => daysUntil(e) === 1).sort(byKey)) items.push({ e, icon: "⏰", text: "فردا آزمون دارد — پیام یادآوری روز قبل", msg: "dayBefore" });
+  // exams in the next NOTIFY_DAYS days: has the applicant / the teacher been told? (marks are per exam date)
+  for (const e of active.filter(e => { const d = daysUntil(e); return d !== null && d >= 0 && d <= NOTIFY_DAYS; }).sort(byKey)) {
+    const d = daysUntil(e), msg = d === 0 ? "morning" : d === 1 ? "dayBefore" : "auto";
+    const when = d === 0 ? "امروز" : d === 1 ? "فردا" : `${d.toLocaleString("fa-IR")} روز دیگر`;
+    items.push({ e, icon: d === 0 ? "☀️" : "⏰", text: `${when} آزمون دارد`, msg, notify: true });
+  }
   for (const e of DATA.exams.filter(needsScore).sort(byKey)) items.push({ e, icon: "📊", text: `${(-daysUntil(e)).toLocaleString("fa-IR")} روز از آزمون گذشته؛ نمره ثبت نشده`, msg: "score", edit: true });
   for (const e of DATA.exams.filter(hasClash).sort(byKey)) items.push({ e, icon: "⚠️", text: clashesOf(e).map(c => c.why).join("، "), edit: true });
   for (const e of DATA.exams.filter(successNoPay).filter(e => (daysUntil(e) ?? -1) >= -60).sort(byKey)) items.push({ e, icon: "💰", text: "موفق است ولی مبلغ ثبت نشده", edit: true });
@@ -422,13 +426,69 @@ function smartItems() {
 function renderSmartCard() {
   const items = smartItems(), el = $("#smartCard");
   el.hidden = !items.length;
-  $("#smartList").innerHTML = items.map(({ e, icon, text, msg }) => `
-    <div class="list-item smart-item" data-open-exam="${e.id}">
+  const unsent = unsentCount();
+  $("#smartList").innerHTML = (unsent ? `<div class="notify-alert">📣 ${unsent.toLocaleString("fa-IR")} پیام «آزمون دارید» هنوز فرستاده نشده</div>` : "")
+    + (notifySupported() && Notification.permission === "default" ? `<button type="button" class="btn sm secondary" id="btnNotifyOn">🔔 اعلان یادآوری روی همین گوشی</button>` : "")
+    + items.map(({ e, icon, text, msg, notify }) => `
+    <div class="list-item smart-item${notify && notifyMissing(e).length ? " notify-due" : ""}" data-open-exam="${e.id}">
       <span class="smart-ic">${icon}</span>
       <div class="main"><div class="title">${esc(applicantName(getApplicant(e.applicantId)))} — ${esc(e.examType || "")}</div>
-        <div class="sub">${esc(text)} · ${e.examDateJ ? esc(Jalali.format(...e.examDateJ)) : ""} ${e.examTime ? esc(e.examTime) : ""}</div></div>
+        <div class="sub">${esc(text)} · ${e.examDateJ ? esc(Jalali.format(...e.examDateJ)) : ""} ${e.examTime ? esc(e.examTime) : ""}</div>
+        ${notify ? notifyRowsHtml(e, msg) : ""}</div>
       ${msg ? `<button type="button" class="btn sm ghost" data-msg-exam="${e.id}" data-msg-kind="${msg}">📨 پیام</button>` : ""}
     </div>`).join("");
+  maybeDeviceNotify(unsent);
+}
+
+/* ---- «تو آزمون داری» messages: who has been told. exam.notified = { a: "1405/09/28", t: "1405/09/28" }
+   (the exam date it was sent for, so a new date asks again). Synced as JSON in the sheet column `notified`. ---- */
+const NOTIFY_DAYS = 2; // today, tomorrow and the day after
+const NOTIFY_WHO = { a: "متقاضی", t: "استاد" };
+const examDayStr = (e) => (e.examDateJ ? Jalali.format(...e.examDateJ) : "");
+const isNotified = (e, who) => !!e.examDateJ && (e.notified || {})[who] === examDayStr(e);
+const notifyWho = (e) => (e.teacherId && getTeacher(e.teacherId) ? ["a", "t"] : ["a"]);
+const notifyMissing = (e) => notifyWho(e).filter(w => !isNotified(e, w));
+function notifyDue(e) { const d = daysUntil(e); return OVERDUE_STATUSES.includes(e.status) && d !== null && d >= 0 && d <= NOTIFY_DAYS; }
+const unsentCount = () => DATA.exams.filter(notifyDue).reduce((n, e) => n + notifyMissing(e).length, 0);
+function notifyRowsHtml(e, kind) {
+  return `<div class="notify-rows">${notifyWho(e).map(w => {
+    const ok = isNotified(e, w), name = w === "a" ? applicantName(getApplicant(e.applicantId)) : getTeacher(e.teacherId)?.name || "";
+    return `<div class="notify-row ${ok ? "ok" : "todo"}"><span>${ok ? "✅" : "⬜"} ${NOTIFY_WHO[w]}: ${esc(name)}</span>
+      <span class="notify-btns"><button type="button" class="btn sm" data-notify-share="${e.id}" data-who="${w}" data-kind="${kind}">📤 ${ok ? "دوباره" : "ارسال"}</button>
+      <button type="button" class="btn sm ghost" data-notify-toggle="${e.id}" data-who="${w}">${ok ? "↩︎ نشده" : "✓ فرستادم"}</button></span></div>`;
+  }).join("")}</div>`;
+}
+async function setNotified(id, who, on) {
+  const e = DATA.exams.find(x => x.id === id); if (!e) return;
+  const notified = { ...(e.notified || {}) };
+  if (on) notified[who] = examDayStr(e); else delete notified[who];
+  await storePut("exams", { ...e, notified });
+  await refreshAll();
+  render($(".tab-btn.active")?.dataset.view || "dashboard");
+  if ($("#msgExamSelect").value === id) syncSentBoxes();
+}
+// share sheet (or copy) for one person's message; a completed share marks it as sent
+async function shareText(text) {
+  if (navigator.share) {
+    try { await navigator.share({ text }); return true; } catch (err) { if (err?.name !== "AbortError") toast("اشتراک ممکن نشد"); return false; }
+  }
+  try { await navigator.clipboard.writeText(text); toast("این مرورگر اشتراک ندارد؛ کپی شد"); return true; } catch (_) { toast("اشتراک ممکن نشد"); return false; }
+}
+async function notifyShare(id, who, kind) {
+  const e = DATA.exams.find(x => x.id === id); if (!e) return;
+  const m = buildMessages(e, kind || "auto");
+  if (await shareText(who === "t" ? m.teacher : m.applicant)) await setNotified(id, who, true);
+}
+// optional phone notification, at most once a day, while the app is opened (no server push)
+const notifySupported = () => typeof Notification !== "undefined" && "serviceWorker" in navigator;
+function maybeDeviceNotify(unsent) {
+  if (!unsent || !notifySupported() || Notification.permission !== "granted") return;
+  const today = todayJalaliStr();
+  if (localStorage.getItem("examhub-notified-day") === today) return;
+  localStorage.setItem("examhub-notified-day", today);
+  navigator.serviceWorker.ready.then(r => r.showNotification("ExamHub 📣", {
+    body: `${unsent.toLocaleString("fa-IR")} پیام «آزمون دارید» برای متقاضی/استاد هنوز فرستاده نشده`, tag: "examhub-notify", icon: "./icon-192.png", lang: "fa", dir: "rtl",
+  })).catch(() => {});
 }
 // ready Telegram message for one exam (reminders): copy or share
 function openMessageModal(id, kind) {
@@ -460,6 +520,11 @@ document.addEventListener("click", (e) => {
   if (openR) { openPersonPage("referrers", openR.dataset.openReferrer); return; }
   const openA = e.target.closest("[data-open-applicant]");
   if (openA) { openPersonPage("applicants", openA.dataset.openApplicant); return; }
+  const ns = e.target.closest("[data-notify-share]");
+  if (ns) { notifyShare(ns.dataset.notifyShare, ns.dataset.who, ns.dataset.kind); return; }
+  const nt = e.target.closest("[data-notify-toggle]");
+  if (nt) { const ex = DATA.exams.find(x => x.id === nt.dataset.notifyToggle); if (ex) setNotified(ex.id, nt.dataset.who, !isNotified(ex, nt.dataset.who)); return; }
+  if (e.target.closest("#btnNotifyOn")) { Notification.requestPermission().then(p => { toast(p === "granted" ? "اعلان روشن شد 🔔" : "اجازهٔ اعلان داده نشد"); renderDashboard(); }); return; }
   const gm = e.target.closest("[data-goto-msg]");
   if (gm) { openMessagesFor(gm.dataset.gotoMsg); return; }
   const qa = e.target.closest("[data-qa]");
@@ -1036,6 +1101,7 @@ function openExamForm(id, fixedApplicantId, defaults, preset) {
       currency: fd.get("currency") || "",
       result: fd.get("result").trim(),
       scores,
+      notified: e.notified || {},
       accountUser: fd.get("accountUser").trim(),
       accountPass: fd.get("accountPass").trim(),
       notes: fd.get("notes").trim(),
@@ -1384,6 +1450,17 @@ function buildMessages(e, kind = "auto") {
   ]) : "معرفی برای این آزمون ثبت نشده است.";
   return { applicant, teacher, referrer };
 }
+// «ارسال شد» ticks on the messages page (applicant and teacher), same marks as the reminders card
+function syncSentBoxes() {
+  const e = DATA.exams.find(x => x.id === $("#msgExamSelect").value);
+  for (const [w, sel] of [["a", "#sentA"], ["t", "#sentT"]]) {
+    const box = $(sel); if (!box) continue;
+    box.disabled = !e || !e.examDateJ || (w === "t" && !e.teacherId);
+    box.checked = !!e && isNotified(e, w);
+  }
+}
+$("#sentA")?.addEventListener("change", (ev) => setNotified($("#msgExamSelect").value, "a", ev.target.checked));
+$("#sentT")?.addEventListener("change", (ev) => setNotified($("#msgExamSelect").value, "t", ev.target.checked));
 function showMessages() {
   const id = $("#msgExamSelect").value;
   if (!id) { $("#msgArea").style.display = "none"; return; }
@@ -1394,6 +1471,7 @@ function showMessages() {
   $("#msgTeacher").value = m.teacher;
   $("#msgReferrer").value = m.referrer;
   $("#msgArea").style.display = "block";
+  syncSentBoxes();
 }
 $("#msgExamSelect").addEventListener("change", showMessages);
 // jump from an exam straight to its messages (type «بر اساس وضعیت»)
@@ -1416,11 +1494,10 @@ document.addEventListener("click", async (e) => {
   if (!btn) return;
   const text = $("#" + btn.dataset.share)?.value || "";
   if (!text) return;
-  if (navigator.share) {
-    try { await navigator.share({ text }); } catch (err) { if (err?.name !== "AbortError") toast("اشتراک ممکن نشد"); }
-    return;
-  }
-  navigator.clipboard?.writeText(text).then(() => toast("این مرورگر اشتراک ندارد؛ کپی شد")).catch(() => toast("اشتراک ممکن نشد"));
+  const ok = await shareText(text);
+  const who = { msgApplicant: "a", msgTeacher: "t" }[btn.dataset.share], id = $("#msgExamSelect").value;
+  const ex = DATA.exams.find(x => x.id === id);
+  if (ok && who && ex?.examDateJ && !isNotified(ex, who)) setNotified(id, who, true);
 });
 document.addEventListener("click", (e) => {
   const btn = e.target.closest("[data-copy]");
@@ -1728,7 +1805,7 @@ $("#fileRestore").addEventListener("change", async (ev) => {
 /* ---------------------------------------------------------------------- */
 const SCHEMA = {
   applicants: { sheet: "Applicants", cols: ["id","firstName","lastName","phone","email","passportNumber","birthDateJ","nationality","notes","createdAt","updatedAt","deleted","firstNameEn","lastNameEn"] },
-  exams: { sheet: "Exams", cols: ["id","applicantId","applicantName","examType","status","examDate","examTime","teacherId","teacherName","referrerId","referrerName","amount","result","notes","history","createdAt","updatedAt","deleted","accountUser","accountPass","currency","scores","score","referrerFee"] },
+  exams: { sheet: "Exams", cols: ["id","applicantId","applicantName","examType","status","examDate","examTime","teacherId","teacherName","referrerId","referrerName","amount","result","notes","history","createdAt","updatedAt","deleted","accountUser","accountPass","currency","scores","score","referrerFee","notified"] },
   teachers: { sheet: "Teachers", cols: ["id","name","phone","notes","updatedAt","deleted"] },
   referrers: { sheet: "Referrers", cols: ["id","name","phone","notes","updatedAt","deleted"] },
   examTypes: { sheet: "ExamTypes", cols: ["id","name","updatedAt","deleted"] },
@@ -1758,6 +1835,7 @@ function toRow(store, r, ctx) {
       amount: String(r.amount || 0), result: r.result || "", notes: r.notes || "",
       history: JSON.stringify(r.history || []), createdAt: r.createdAt || "",
       accountUser: r.accountUser || "", accountPass: r.accountPass || "", currency: r.currency || "", referrerFee: r.referrerFee ? String(r.referrerFee) : "",
+      notified: r.notified && Object.keys(r.notified).length ? JSON.stringify(r.notified) : "",
       scores: Scores.hasScores(r.scores) ? JSON.stringify(r.scores) : "", score: String(Scores.mainScore(r.examType, r.scores) ?? ""), ...tail };
   }
   if (store === "examTypes") return { id: r.id, name: r.name || "", ...tail };
@@ -1779,6 +1857,8 @@ function fromRow(store, row) {
     const st = s("status").trim();
     let history = [];
     try { const h = JSON.parse(s("history") || "[]"); if (Array.isArray(h)) history = h; } catch { /* keep [] */ }
+    let notified = {};
+    try { const o = JSON.parse(s("notified") || "{}"); if (o && typeof o === "object" && !Array.isArray(o)) notified = o; } catch { /* keep {} */ }
     let scores = {};
     try { const o = JSON.parse(s("scores") || "{}"); if (o && typeof o === "object" && !Array.isArray(o)) scores = o; } catch { /* keep {} */ }
     return { id, applicantId: s("applicantId"), examType: s("examType"),
@@ -1787,7 +1867,7 @@ function fromRow(store, row) {
       teacherId: s("teacherId"), referrerId: s("referrerId"),
       amount: Number(toLatinDigits(s("amount")).replace(/[,٬\s]/g, "")) || 0,
       result: s("result"), notes: s("notes"), history, createdAt: s("createdAt") || updatedAt,
-      accountUser: s("accountUser"), accountPass: s("accountPass"), currency: s("currency").trim().toLowerCase(), scores,
+      accountUser: s("accountUser"), accountPass: s("accountPass"), currency: s("currency").trim().toLowerCase(), scores, notified,
       referrerFee: Number(toLatinDigits(s("referrerFee")).replace(/[,٬\s]/g, "")) || 0, updatedAt };
   }
   if (store === "examTypes") return { id, name: s("name"), updatedAt };

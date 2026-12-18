@@ -360,3 +360,13 @@ small.g{color:var(--muted);font-size:11px;font-weight:400;display:inline-block;m
 .row-side{display:flex; flex-direction:column; align-items:flex-end; gap:4px}
 .modal-head .head-actions{display:flex; align-items:center; gap:6px}
 .msg-actions{display:flex; gap:6px}
+.notify-alert{background:color-mix(in srgb, var(--warn) 14%, var(--surface)); color:var(--warn); border-radius:10px; padding:8px 10px; font-weight:700; margin-bottom:8px}
+.smart-item.notify-due{border-inline-start:3px solid var(--warn)}
+.notify-rows{margin-top:6px; display:flex; flex-direction:column; gap:4px}
+.notify-row{display:flex; justify-content:space-between; align-items:center; gap:6px; font-size:12px; flex-wrap:wrap}
+.notify-row.todo{color:var(--warn); font-weight:600}
+.notify-row.ok{color:var(--ok)}
+.notify-btns{display:flex; gap:4px}
+.notify-btns .btn{padding:3px 8px; font-size:12px}
+.sent-toggle{display:flex; align-items:center; gap:4px; margin:0; white-space:nowrap}
+#btnNotifyOn{margin-bottom:8px}
