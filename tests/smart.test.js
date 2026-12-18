@@ -145,3 +145,41 @@ test("«ثبت‌نام شده» is gone: old exams on the device and rows from 
   assert.equal(s.row("Exams", "local1").status, "پیش‌رو", "the fix reaches the sheet");
   assert.ok(!d2.$$('#examStatusFilter option').some(o => o.value === "registered" || o.textContent.includes("ثبت‌نام")));
 });
+
+test("«📨 پیام» on an exam opens the messages page on it, the type chosen by status and date", async () => {
+  const d = await device();
+  const { a, b } = await people(d);
+  await d.addExam({ examType: "IELTS", status: "upcoming", examDateJStr: d.jDate(1), examTime: "09:00", notes: "tomorrow" }, { applicantId: a.id });
+  await d.addExam({ examType: "TOEFL", status: "success", examDateJStr: d.jDate(-20), sc_R: "5.5", sc_L: "6", sc_S: "3.5", sc_W: "5.5", amount: "10", notes: "result" }, { applicantId: b.id });
+  const tm = await byNote(d, "tomorrow"), rs = await byNote(d, "result");
+
+  // from the exams list
+  d.click('.tab-btn[data-view="exams"]');
+  d.click(d.$(`#examsList [data-goto-msg="${tm.id}"]`));
+  assert.ok(d.$("#view-settings").classList.contains("active"));
+  assert.ok(d.$('[data-set-pane="messages"]').classList.contains("active"));
+  assert.equal(d.$("#msgExamSelect").value, tm.id);
+  assert.equal(d.$("#msgArea").style.display, "block");
+  assert.match(d.$("#msgApplicant").value, /فردا آزمون IELTS/, "day-before reminder chosen by date");
+  assert.equal(d.$("#modalOverlay").classList.contains("open"), false, "no exam form opened");
+
+  // from the exam form
+  d.click('.tab-btn[data-view="exams"]');
+  d.click(d.$(`#examsList [data-open-exam="${rs.id}"]`));
+  d.click(d.$(`#modalContent [data-goto-msg="${rs.id}"]`));
+  assert.equal(d.$("#modalOverlay").classList.contains("open"), false, "form closed");
+  assert.equal(d.$("#msgExamSelect").value, rs.id);
+  assert.match(d.$("#msgApplicant").value, /تبریک/);
+  assert.match(d.$("#msgApplicant").value, /Overall 5\.0/);
+
+  // from the applicant's page
+  d.click('.tab-btn[data-view="people"]');
+  d.click(d.$(`#applicantsList [data-open-applicant="${a.id}"]`));
+  d.click(d.$(`#personPage [data-goto-msg="${tm.id}"]`));
+  assert.equal(d.$("#msgExamSelect").value, tm.id);
+  // and from the dashboard
+  d.click('.tab-btn[data-view="dashboard"]');
+  d.click(d.$(`#upcomingExams [data-goto-msg="${tm.id}"]`));
+  assert.equal(d.$("#msgExamSelect").value, tm.id);
+  assert.deepEqual(d.errors.map(String), []);
+});

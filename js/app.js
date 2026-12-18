@@ -292,6 +292,8 @@ const OVERDUE_STATUSES = ["requested", "upcoming", "rescheduled"];
 const isStale = (e) => OVERDUE_STATUSES.includes(e.status) && !!e.examDateJ && !isAhead(e);
 const chipHtml = (e) => `<span class="chip ${e.status}${isStale(e) ? " stale" : ""}">${esc(STATUS_LABEL[e.status] || e.status)}${isStale(e) ? " ⚠ تاریخ گذشته" : ""}</span>`;
 const scoreText = (e) => Scores.summary(e.examType, e.scores);
+// «📨 پیام» on an exam: opens the messages page on that exam, the message type chosen by its status/date
+const msgBtn = (e) => `<button type="button" class="btn sm ghost msg-btn" data-goto-msg="${e.id}" title="پیام این آزمون">📨 پیام</button>`;
 // days from today to the exam (negative = past), null without a date
 function daysUntil(e) {
   if (!e.examDateJ) return null;
@@ -369,7 +371,7 @@ function renderExamRows(list, { actions = false } = {}) {
         ${sc ? `<div class="sub score-line">📊 <bdi dir="ltr">${esc(sc)}</bdi></div>` : ""}
         ${actions ? quickActionsHtml(e) : ""}
       </div>
-      ${chipHtml(e)}
+      <div class="row-side">${chipHtml(e)}${msgBtn(e)}</div>
     </div>`;
   }).join("");
 }
@@ -455,6 +457,8 @@ document.addEventListener("click", (e) => {
   if (openR) { openPersonPage("referrers", openR.dataset.openReferrer); return; }
   const openA = e.target.closest("[data-open-applicant]");
   if (openA) { openPersonPage("applicants", openA.dataset.openApplicant); return; }
+  const gm = e.target.closest("[data-goto-msg]");
+  if (gm) { openMessagesFor(gm.dataset.gotoMsg); return; }
   const qa = e.target.closest("[data-qa]");
   if (qa) { quickAction(qa.dataset.qaId, qa.dataset.qa); return; }
   const mb = e.target.closest("[data-msg-exam]");
@@ -771,7 +775,7 @@ function renderPersonPage() {
       : `<div class="empty">هنوز آزمونی ثبت نشده.</div>`}</div>`;
     body += `<div class="card"><div class="flex-between"><h3>سوابق آزمون (${exams.length.toLocaleString("fa-IR")})</h3><button class="btn sm" id="ppAddExam">+ آزمون جدید</button></div>
       ${exams.length ? exams.map(e => `<div class="list-item" data-open-exam="${e.id}"><div class="main">
-        <div class="title">${esc(e.examType || "")} ${statusChip(e)}</div>
+        <div class="title">${esc(e.examType || "")} ${statusChip(e)} ${msgBtn(e)}</div>
         <div class="sub">${esc(examDateText(e))}${e.teacherId ? " · استاد: " + personLink("teachers", e.teacherId, getTeacher(e.teacherId)?.name) : ""}${e.referrerId ? " · معرف: " + personLink("referrers", e.referrerId, getReferrer(e.referrerId)?.name) : ""}${Number(e.amount) ? " · " + moneyText(e) : ""}${Number(e.referrerFee) ? ` · سهم معرف: ${fmtMoney(e.referrerFee)}${isUsd(e) ? " دلار" : " تومان"}` : ""}</div>
         ${scoreText(e) ? `<div class="sub score-line">📊 <bdi dir="ltr">${esc(scoreText(e))}</bdi></div>` : e.result ? `<div class="sub">نتیجه: ${esc(e.result)}</div>` : ""}
         ${e.accountUser ? `<div class="sub">نام کاربری: <span dir="ltr">${esc(e.accountUser)}</span></div>` : ""}</div><span class="muted">‹</span></div>`).join("") : `<div class="empty">آزمونی ثبت نشده.</div>`}</div>`;
@@ -797,7 +801,7 @@ function renderPersonPage() {
       ${exams.length ? `<label class="small"><input type="checkbox" id="ppSelAll"> همه</label>` : ""}</div>
       ${exams.length ? `<button class="btn secondary block" id="ppReassign" disabled>تغییر ${word} آزمون‌های انتخاب‌شده</button>` : ""}
       ${exams.map(e => `<div class="list-item" data-open-exam="${e.id}"><input type="checkbox" class="pp-sel" data-sel="${e.id}"><div class="main">
-        <div class="title">${esc(applicantName(getApplicant(e.applicantId)))} — ${esc(e.examType || "")} ${statusChip(e)}</div>
+        <div class="title">${esc(applicantName(getApplicant(e.applicantId)))} — ${esc(e.examType || "")} ${statusChip(e)} ${msgBtn(e)}</div>
         <div class="sub">${esc(examDateText(e))}${top.store === "teachers" ? (e.referrerId ? " · معرف: " + esc(getReferrer(e.referrerId)?.name || "") : "") : (e.teacherId ? " · استاد: " + esc(getTeacher(e.teacherId)?.name || "") : "")}</div></div><span class="muted">‹</span></div>`).join("")}</div>`;
   }
 
@@ -865,7 +869,7 @@ const examsView = ListView($("#examsList"), {
       matchQ(q, applicantName(getApplicant(e.applicantId)), applicantNameEn(getApplicant(e.applicantId)), getTeacher(e.teacherId)?.name, getReferrer(e.referrerId)?.name, e.result, scoreText(e), e.notes, e.accountUser));
   },
   columns: [
-    { key: "applicant", label: "متقاضی", primary: true, sort: (e) => applicantName(getApplicant(e.applicantId)), render: (e) => `<strong>${esc(applicantName(getApplicant(e.applicantId)))}</strong>` },
+    { key: "applicant", label: "متقاضی", primary: true, sort: (e) => applicantName(getApplicant(e.applicantId)), render: (e) => `<strong>${esc(applicantName(getApplicant(e.applicantId)))}</strong> ${msgBtn(e)}` },
     { key: "type", label: "آزمون", sort: (e) => e.examType || "", render: (e) => dashIfEmpty(e.examType) },
     { key: "date", label: "تاریخ", sort: (e) => examSortKey(e), render: (e) => dateBothHtml(e.examDateJ) },
     { key: "time", label: "ساعت", sort: (e) => e.examTime || "", render: (e) => dashIfEmpty(e.examTime) },
@@ -954,7 +958,7 @@ function formScores(e) {
 function examFormHtml(e = {}, fixedApplicantId) {
   const dateStr = e.examDateJ ? Jalali.format(...e.examDateJ) : "";
   return `
-    <div class="modal-head"><h3>${e.id ? "ویرایش آزمون" : "آزمون جدید"}</h3><button class="icon-btn" id="mClose">✕</button></div>
+    <div class="modal-head"><h3>${e.id ? "ویرایش آزمون" : "آزمون جدید"}</h3><span class="head-actions">${e.id ? msgBtn(e) : ""}<button class="icon-btn" id="mClose">✕</button></span></div>
     ${e.id && isStale(e) ? `<div class="alert-card small">🚨 تاریخ این آزمون گذشته؛ وضعیت را مشخص کنید:${quickActionsHtml(e)}</div>` : ""}
     <form id="examForm">
       <label>متقاضی</label>
@@ -1332,7 +1336,11 @@ function buildMessages(e, kind = "auto") {
   const a = getApplicant(e.applicantId), t = getTeacher(e.teacherId), r = getReferrer(e.referrerId);
   const name = applicantName(a), type = e.examType || "", sc = scoreText(e);
   const st = STATUS_KIND[e.status];
-  if (kind === "auto") kind = ["success", "failed"].includes(e.status) || (st === "past" && (sc || e.result)) ? "score" : "info";
+  if (kind === "auto") {
+    const dd = daysUntil(e), waiting = OVERDUE_STATUSES.includes(e.status);
+    kind = ["success", "failed"].includes(e.status) || (st === "past" && (sc || e.result)) ? "score"
+      : waiting && dd === 1 ? "dayBefore" : waiting && dd === 0 ? "morning" : "info";
+  }
   const when = [...examDateLines(e), e.examTime ? `⏰ ساعت: ${faNum(e.examTime)}` : ""].filter(Boolean);
   const result = sc ? `📊 نمره: ${sc}` : e.result ? `📊 نتیجه: ${e.result}` : "";
   const center = /center|مرکز/i.test(type);
@@ -1385,6 +1393,19 @@ function showMessages() {
   $("#msgArea").style.display = "block";
 }
 $("#msgExamSelect").addEventListener("change", showMessages);
+// jump from an exam straight to its messages (type «بر اساس وضعیت»)
+function openMessagesFor(id) {
+  if (!DATA.exams.some(x => x.id === id)) return;
+  if ($("#modalOverlay").classList.contains("open")) closeModal();
+  pageStack = [];
+  $("#msgSearch").value = "";
+  showView("settings");
+  setSettingsTab("messages");
+  $("#msgExamSelect").value = id;
+  $("#msgKind").value = "auto";
+  showMessages();
+  $("#msgArea").scrollIntoView?.({ block: "start" });
+}
 $("#msgKind").addEventListener("change", showMessages);
 document.addEventListener("click", (e) => {
   const btn = e.target.closest("[data-copy]");
