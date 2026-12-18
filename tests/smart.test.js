@@ -72,7 +72,7 @@ test("reminders: tomorrow's exam and a score to record 10+ days after", async ()
   assert.ok(!d.$(`#smartList [data-open-exam="${rc.id}"]`), "not before 10 days");
   d.click(d.$(`#smartList [data-msg-exam="${tm.id}"]`));
   const msg = d.$("#msgQuick").value;
-  assert.match(msg, /فردا آزمون IELTS/);
+  assert.match(msg, /آزمون IELTS شما فردا/);
   assert.match(msg, /⏰ ساعت: ۰۹:۰۰/);
   assert.match(d.$("#modalContent a[href^='https://t.me/share']").href, /text=/);
 });
@@ -160,7 +160,7 @@ test("«📨 پیام» on an exam opens the messages page on it, the type chose
   assert.ok(d.$('[data-set-pane="messages"]').classList.contains("active"));
   assert.equal(d.$("#msgExamSelect").value, tm.id);
   assert.equal(d.$("#msgArea").style.display, "block");
-  assert.match(d.$("#msgApplicant").value, /فردا آزمون IELTS/, "day-before reminder chosen by date");
+  assert.match(d.$("#msgApplicant").value, /آزمون IELTS شما فردا/, "day-before reminder chosen by date");
   assert.equal(d.$("#modalOverlay").classList.contains("open"), false, "no exam form opened");
 
   // from the exam form
@@ -182,4 +182,95 @@ test("«📨 پیام» on an exam opens the messages page on it, the type chose
   d.click(d.$(`#upcomingExams [data-goto-msg="${tm.id}"]`));
   assert.equal(d.$("#msgExamSelect").value, tm.id);
   assert.deepEqual(d.errors.map(String), []);
+});
+
+test("«📤 اشتراک» opens the phone's share sheet with the message, or copies where there is none", async () => {
+  const d = await device();
+  const { a } = await people(d);
+  await d.addExam({ examType: "IELTS", status: "upcoming", examDateJStr: d.jDate(5), notes: "x" }, { applicantId: a.id });
+  const e = await byNote(d, "x");
+  d.click('.tab-btn[data-view="exams"]');
+  d.click(d.$(`#examsList [data-goto-msg="${e.id}"]`));
+  for (const k of ["msgApplicant", "msgTeacher", "msgReferrer"]) assert.ok(d.$(`[data-share="${k}"]`), k);
+  const shared = [];
+  Object.defineProperty(d.window.navigator, "share", { value: async (o) => { shared.push(o); }, configurable: true });
+  d.click('[data-share="msgApplicant"]');
+  await wait(20);
+  assert.equal(shared.length, 1);
+  assert.equal(shared[0].text, d.$("#msgApplicant").value);
+  // no share sheet: copied instead
+  delete d.window.navigator.share;
+  const copied = [];
+  Object.defineProperty(d.window.navigator, "clipboard", { value: { writeText: async (t) => { copied.push(t); } }, configurable: true });
+  d.click('[data-share="msgApplicant"]');
+  await wait(20);
+  assert.equal(copied[0], d.$("#msgApplicant").value);
+  assert.match(d.toast(), /کپی شد/);
+});
+
+test("reminder to tell the applicant and the teacher: marks per person, reset by a new date, synced", async () => {
+  const s = new MockScript();
+  const d = await device({ server: s });
+  const { a, t } = await people(d);
+  await d.addExam({ examType: "IELTS", status: "upcoming", examDateJStr: d.jDate(1), examTime: "09:00", teacherId: t.id, notes: "n" }, { applicantId: a.id });
+  let e = await byNote(d, "n");
+  d.click('.tab-btn[data-view="dashboard"]');
+  assert.match(d.$("#smartList .notify-alert").textContent, /۲ پیام/);
+  assert.equal(d.$$(`#smartList [data-notify-share="${e.id}"]`).length, 2, "applicant and teacher");
+
+  // sharing the applicant message marks it sent
+  const shared = [];
+  Object.defineProperty(d.window.navigator, "share", { value: async (o) => { shared.push(o.text); }, configurable: true });
+  d.click(d.$(`#smartList [data-notify-share="${e.id}"][data-who="a"]`));
+  await d.until(async () => (await byNote(d, "n")).notified?.a === d.jDate(1), "applicant marked");
+  assert.match(shared[0], /سارا احمدی گرامی/);
+  assert.match(shared[0], /آزمون IELTS شما فردا/);
+  await d.until(() => /۱ پیام/.test(d.$("#smartList").textContent), "count drops");
+
+  // the teacher by hand ("✓ فرستادم"), then nothing left
+  d.click(d.$(`#smartList [data-notify-toggle="${e.id}"][data-who="t"]`));
+  await d.until(async () => !!(await byNote(d, "n")).notified?.t, "teacher marked");
+  await d.until(() => !d.$("#smartList .notify-alert"), "alert gone");
+
+  // the messages page shows the same ticks
+  d.click(d.$(`#upcomingExams [data-goto-msg="${e.id}"]`));
+  assert.equal(d.$("#sentA").checked, true);
+  assert.equal(d.$("#sentT").checked, true);
+
+  // goes to the sheet and back
+  await d.connect();
+  assert.deepEqual(JSON.parse(s.row("Exams", e.id).notified), { a: d.jDate(1), t: d.jDate(1) });
+
+  // a new date asks again
+  await d.editExam(e.id, { examDateJStr: d.jDate(2) });
+  d.click('.tab-btn[data-view="dashboard"]');
+  assert.match(d.$("#smartList .notify-alert").textContent, /۲ پیام/);
+  assert.deepEqual(d.errors.map(String), []);
+});
+
+test("applicant (داوطلب) message is formal, in the layout of Mahdi's sample", async () => {
+  const d = await device();
+  const { a, t } = await people(d);
+  await d.addExam({ examType: "TOEFL", status: "upcoming", examDateJStr: d.jDate(5), examTime: "19:30", teacherId: t.id, notes: "s" }, { applicantId: a.id });
+  const e = await byNote(d, "s");
+  d.click('.tab-btn[data-view="exams"]');
+  d.click(d.$(`#examsList [data-goto-msg="${e.id}"]`));
+  const text = d.$("#msgApplicant").value, lines = text.split("\n");
+  assert.deepEqual(lines.slice(0, 5), ["با سلام و احترام", "سارا احمدی گرامی", "", "جزئیات آزمون شما به شرح زیر است:", ""]);
+  assert.equal(lines[5], "📝 آزمون: TOEFL");
+  assert.match(lines[6], /^📅 \S+ [۰-۹]+ \S+ [۰-۹]{4}$/);
+  assert.match(lines[7], /^🗓 [A-Z][a-z]+day, \d{1,2} [A-Z][a-z]+ \d{4}$/);
+  assert.equal(lines[8], "⏰ ساعت: ۱۹:۳۰");
+  assert.equal(lines[9], "📌 وضعیت: پیش‌رو");
+  assert.deepEqual(lines.slice(10), ["", "✅ خواهشمند است ۳۰ دقیقه پیش از شروع آزمون آماده باشید.", "🛂 لطفاً گذرنامهٔ خود را در دسترس داشته باشید.", "", "با آرزوی موفقیت 🌹"]);
+  // no casual wording in any applicant message
+  const casual = /عزیز|داری|بذار|اومد|میشه|حالت|آزمونت|می‌ترکونی|باش(\s|$)/m;
+  for (const k of ["auto", "dayBefore", "morning", "score"]) {
+    const sel = d.$("#msgKind"); sel.value = k; sel.dispatchEvent(new d.window.Event("change"));
+    const m = d.$("#msgApplicant").value;
+    assert.doesNotMatch(m, casual, k);
+    assert.match(m, /^با سلام و احترام\nسارا احمدی گرامی/, k);
+  }
+  // teacher and referrer messages are unchanged
+  assert.match(d.$("#msgTeacher").value, /^سلام استاد /);
 });

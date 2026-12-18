@@ -193,9 +193,11 @@ function openModal(html) {
   DatePick.wire($("#modalContent"));
   $("#modalOverlay").classList.add("open");
 }
+let pendingReload = null; // set when a new app version arrived while a form was open
 function closeModal() {
   $("#modalOverlay").classList.remove("open");
   $("#modalContent").innerHTML = "";
+  if (pendingReload) setTimeout(pendingReload, 400);
 }
 $("#modalOverlay").addEventListener("click", (e) => { if (e.target.id === "modalOverlay") closeModal(); });
 
@@ -410,8 +412,12 @@ function smartItems() {
   const items = [];
   const byKey = (a, b) => examSortKey(a) - examSortKey(b);
   const active = DATA.exams.filter(e => OVERDUE_STATUSES.includes(e.status));
-  for (const e of active.filter(e => daysUntil(e) === 0).sort(byKey)) items.push({ e, icon: "☀️", text: "امروز آزمون دارد — پیام صبح آزمون", msg: "morning" });
-  for (const e of active.filter(e => daysUntil(e) === 1).sort(byKey)) items.push({ e, icon: "⏰", text: "فردا آزمون دارد — پیام یادآوری روز قبل", msg: "dayBefore" });
+  // exams in the next NOTIFY_DAYS days: has the applicant / the teacher been told? (marks are per exam date)
+  for (const e of active.filter(e => { const d = daysUntil(e); return d !== null && d >= 0 && d <= NOTIFY_DAYS; }).sort(byKey)) {
+    const d = daysUntil(e), msg = d === 0 ? "morning" : d === 1 ? "dayBefore" : "auto";
+    const when = d === 0 ? "امروز" : d === 1 ? "فردا" : `${d.toLocaleString("fa-IR")} روز دیگر`;
+    items.push({ e, icon: d === 0 ? "☀️" : "⏰", text: `${when} آزمون دارد`, msg, notify: true });
+  }
   for (const e of DATA.exams.filter(needsScore).sort(byKey)) items.push({ e, icon: "📊", text: `${(-daysUntil(e)).toLocaleString("fa-IR")} روز از آزمون گذشته؛ نمره ثبت نشده`, msg: "score", edit: true });
   for (const e of DATA.exams.filter(hasClash).sort(byKey)) items.push({ e, icon: "⚠️", text: clashesOf(e).map(c => c.why).join("، "), edit: true });
   for (const e of DATA.exams.filter(successNoPay).filter(e => (daysUntil(e) ?? -1) >= -60).sort(byKey)) items.push({ e, icon: "💰", text: "موفق است ولی مبلغ ثبت نشده", edit: true });
@@ -420,13 +426,69 @@ function smartItems() {
 function renderSmartCard() {
   const items = smartItems(), el = $("#smartCard");
   el.hidden = !items.length;
-  $("#smartList").innerHTML = items.map(({ e, icon, text, msg }) => `
-    <div class="list-item smart-item" data-open-exam="${e.id}">
+  const unsent = unsentCount();
+  $("#smartList").innerHTML = (unsent ? `<div class="notify-alert">📣 ${unsent.toLocaleString("fa-IR")} پیام «آزمون دارید» هنوز فرستاده نشده</div>` : "")
+    + (notifySupported() && Notification.permission === "default" ? `<button type="button" class="btn sm secondary" id="btnNotifyOn">🔔 اعلان یادآوری روی همین گوشی</button>` : "")
+    + items.map(({ e, icon, text, msg, notify }) => `
+    <div class="list-item smart-item${notify && notifyMissing(e).length ? " notify-due" : ""}" data-open-exam="${e.id}">
       <span class="smart-ic">${icon}</span>
       <div class="main"><div class="title">${esc(applicantName(getApplicant(e.applicantId)))} — ${esc(e.examType || "")}</div>
-        <div class="sub">${esc(text)} · ${e.examDateJ ? esc(Jalali.format(...e.examDateJ)) : ""} ${e.examTime ? esc(e.examTime) : ""}</div></div>
+        <div class="sub">${esc(text)} · ${e.examDateJ ? esc(Jalali.format(...e.examDateJ)) : ""} ${e.examTime ? esc(e.examTime) : ""}</div>
+        ${notify ? notifyRowsHtml(e, msg) : ""}</div>
       ${msg ? `<button type="button" class="btn sm ghost" data-msg-exam="${e.id}" data-msg-kind="${msg}">📨 پیام</button>` : ""}
     </div>`).join("");
+  maybeDeviceNotify(unsent);
+}
+
+/* ---- «تو آزمون داری» messages: who has been told. exam.notified = { a: "1405/09/28", t: "1405/09/28" }
+   (the exam date it was sent for, so a new date asks again). Synced as JSON in the sheet column `notified`. ---- */
+const NOTIFY_DAYS = 2; // today, tomorrow and the day after
+const NOTIFY_WHO = { a: "متقاضی", t: "استاد" };
+const examDayStr = (e) => (e.examDateJ ? Jalali.format(...e.examDateJ) : "");
+const isNotified = (e, who) => !!e.examDateJ && (e.notified || {})[who] === examDayStr(e);
+const notifyWho = (e) => (e.teacherId && getTeacher(e.teacherId) ? ["a", "t"] : ["a"]);
+const notifyMissing = (e) => notifyWho(e).filter(w => !isNotified(e, w));
+function notifyDue(e) { const d = daysUntil(e); return OVERDUE_STATUSES.includes(e.status) && d !== null && d >= 0 && d <= NOTIFY_DAYS; }
+const unsentCount = () => DATA.exams.filter(notifyDue).reduce((n, e) => n + notifyMissing(e).length, 0);
+function notifyRowsHtml(e, kind) {
+  return `<div class="notify-rows">${notifyWho(e).map(w => {
+    const ok = isNotified(e, w), name = w === "a" ? applicantName(getApplicant(e.applicantId)) : getTeacher(e.teacherId)?.name || "";
+    return `<div class="notify-row ${ok ? "ok" : "todo"}"><span>${ok ? "✅" : "⬜"} ${NOTIFY_WHO[w]}: ${esc(name)}</span>
+      <span class="notify-btns"><button type="button" class="btn sm" data-notify-share="${e.id}" data-who="${w}" data-kind="${kind}">📤 ${ok ? "دوباره" : "ارسال"}</button>
+      <button type="button" class="btn sm ghost" data-notify-toggle="${e.id}" data-who="${w}">${ok ? "↩︎ نشده" : "✓ فرستادم"}</button></span></div>`;
+  }).join("")}</div>`;
+}
+async function setNotified(id, who, on) {
+  const e = DATA.exams.find(x => x.id === id); if (!e) return;
+  const notified = { ...(e.notified || {}) };
+  if (on) notified[who] = examDayStr(e); else delete notified[who];
+  await storePut("exams", { ...e, notified });
+  await refreshAll();
+  render($(".tab-btn.active")?.dataset.view || "dashboard");
+  if ($("#msgExamSelect").value === id) syncSentBoxes();
+}
+// share sheet (or copy) for one person's message; a completed share marks it as sent
+async function shareText(text) {
+  if (navigator.share) {
+    try { await navigator.share({ text }); return true; } catch (err) { if (err?.name !== "AbortError") toast("اشتراک ممکن نشد"); return false; }
+  }
+  try { await navigator.clipboard.writeText(text); toast("این مرورگر اشتراک ندارد؛ کپی شد"); return true; } catch (_) { toast("اشتراک ممکن نشد"); return false; }
+}
+async function notifyShare(id, who, kind) {
+  const e = DATA.exams.find(x => x.id === id); if (!e) return;
+  const m = buildMessages(e, kind || "auto");
+  if (await shareText(who === "t" ? m.teacher : m.applicant)) await setNotified(id, who, true);
+}
+// optional phone notification, at most once a day, while the app is opened (no server push)
+const notifySupported = () => typeof Notification !== "undefined" && "serviceWorker" in navigator;
+function maybeDeviceNotify(unsent) {
+  if (!unsent || !notifySupported() || Notification.permission !== "granted") return;
+  const today = todayJalaliStr();
+  if (localStorage.getItem("examhub-notified-day") === today) return;
+  localStorage.setItem("examhub-notified-day", today);
+  navigator.serviceWorker.ready.then(r => r.showNotification("ExamHub 📣", {
+    body: `${unsent.toLocaleString("fa-IR")} پیام «آزمون دارید» برای متقاضی/استاد هنوز فرستاده نشده`, tag: "examhub-notify", icon: "./icon-192.png", lang: "fa", dir: "rtl",
+  })).catch(() => {});
 }
 // ready Telegram message for one exam (reminders): copy or share
 function openMessageModal(id, kind) {
@@ -437,6 +499,7 @@ function openMessageModal(id, kind) {
     <textarea class="msg" id="msgQuick">${esc(text)}</textarea>
     <div class="modal-actions">
       <button class="btn block" data-copy="msgQuick">📋 کپی</button>
+      <button class="btn block" data-share="msgQuick">📤 اشتراک</button>
       <a class="btn secondary block" target="_blank" rel="noopener" href="https://t.me/share/url?url=%20&text=${encodeURIComponent(text)}">✈️ تلگرام</a>
     </div>`);
   $("#mClose").onclick = closeModal;
@@ -457,6 +520,11 @@ document.addEventListener("click", (e) => {
   if (openR) { openPersonPage("referrers", openR.dataset.openReferrer); return; }
   const openA = e.target.closest("[data-open-applicant]");
   if (openA) { openPersonPage("applicants", openA.dataset.openApplicant); return; }
+  const ns = e.target.closest("[data-notify-share]");
+  if (ns) { notifyShare(ns.dataset.notifyShare, ns.dataset.who, ns.dataset.kind); return; }
+  const nt = e.target.closest("[data-notify-toggle]");
+  if (nt) { const ex = DATA.exams.find(x => x.id === nt.dataset.notifyToggle); if (ex) setNotified(ex.id, nt.dataset.who, !isNotified(ex, nt.dataset.who)); return; }
+  if (e.target.closest("#btnNotifyOn")) { Notification.requestPermission().then(p => { toast(p === "granted" ? "اعلان روشن شد 🔔" : "اجازهٔ اعلان داده نشد"); renderDashboard(); }); return; }
   const gm = e.target.closest("[data-goto-msg]");
   if (gm) { openMessagesFor(gm.dataset.gotoMsg); return; }
   const qa = e.target.closest("[data-qa]");
@@ -1033,6 +1101,7 @@ function openExamForm(id, fixedApplicantId, defaults, preset) {
       currency: fd.get("currency") || "",
       result: fd.get("result").trim(),
       scores,
+      notified: e.notified || {},
       accountUser: fd.get("accountUser").trim(),
       accountPass: fd.get("accountPass").trim(),
       notes: fd.get("notes").trim(),
@@ -1133,12 +1202,11 @@ let calJY, calJM, calSelectedDay;
 function renderCalendar() {
   if (!calJY) {
     const t = Jalali.fromDate(new Date());
-    calJY = t[0]; calJM = t[1]; calSelectedDay = t[2];
+    calJY = t[0]; calJM = t[1]; calSelectedDay = null; // null = the whole month is listed below the grid
   }
   const todayJ = Jalali.fromDate(new Date());
   const daysInMonth = Jalali.jalMonthLength(calJY, calJM);
-  if (!calSelectedDay) calSelectedDay = Math.min(todayJ[2], daysInMonth);
-  else if (calSelectedDay > daysInMonth) calSelectedDay = daysInMonth;
+  if (calSelectedDay && calSelectedDay > daysInMonth) calSelectedDay = null;
   $("#calTitle").textContent = `${Jalali.MONTH_NAMES[calJM-1]} ${String(calJY).replace(/\d/g, d => "۰۱۲۳۴۵۶۷۸۹"[d])}`;
   const firstOfMonthDate = Jalali.toDate(calJY, calJM, 1);
   const lastOfMonthDate = Jalali.toDate(calJY, calJM, daysInMonth);
@@ -1170,20 +1238,43 @@ function renderCalendar() {
     </button>`;
   }
   $("#calGrid").innerHTML = html;
+  // tap a day: only that day below; tap it again (or «کل ماه») for the whole month
   $$(".day[data-day]", $("#calGrid")).forEach(el => el.addEventListener("click", () => {
-    calSelectedDay = Number(el.dataset.day);
+    const d = Number(el.dataset.day);
+    calSelectedDay = calSelectedDay === d ? null : d;
     renderCalendar();
   }));
+  const faY = faNum(calJY);
+  if (!calSelectedDay) {
+    const all = Object.values(examsByDay).flat().sort((x, y) => examSortKey(x) - examSortKey(y));
+    $("#calSelectedTitle").textContent = `آزمون‌های ${Jalali.MONTH_NAMES[calJM-1]} ${faY}`;
+    $("#calSelectedCount").textContent = `${all.length.toLocaleString("fa-IR")} آزمون`;
+    $("#calDayExams").innerHTML = all.length ? calSummaryRows(all) : `<div class="empty">در این ماه آزمونی ثبت نشده است.</div>`;
+    return;
+  }
   const selected = examsByDay[calSelectedDay] || [];
-  const dateLabel = `${calSelectedDay.toLocaleString("fa-IR")} ${Jalali.MONTH_NAMES[calJM-1]} ${String(calJY).replace(/\d/g, d => "۰۱۲۳۴۵۶۷۸۹"[d])}`;
+  const dateLabel = `${calSelectedDay.toLocaleString("fa-IR")} ${Jalali.MONTH_NAMES[calJM-1]} ${faY}`;
   const selG = new Date(firstOfMonthDate.getFullYear(), firstOfMonthDate.getMonth(), firstOfMonthDate.getDate() + calSelectedDay - 1);
   $("#calSelectedTitle").innerHTML = `${esc(dateLabel)} · <bdi dir="ltr">${selG.getFullYear()}-${String(selG.getMonth()+1).padStart(2,"0")}-${String(selG.getDate()).padStart(2,"0")}</bdi>`;
-  $("#calSelectedCount").textContent = `${selected.length.toLocaleString("fa-IR")} آزمون`;
+  $("#calSelectedCount").innerHTML = `${selected.length.toLocaleString("fa-IR")} آزمون <button type="button" class="btn sm secondary" id="calShowMonth">کل ماه</button>`;
   selected.sort((x,y) => examSortKey(x)-examSortKey(y));
-  $("#calDayExams").innerHTML = selected.length ? renderExamRows(selected) : `<div class="empty">برای این روز آزمونی ثبت نشده است.</div>`;
+  $("#calDayExams").innerHTML = selected.length ? calSummaryRows(selected) : `<div class="empty">برای این روز آزمونی ثبت نشده است.</div>`;
 }
-$("#calPrev").addEventListener("click", () => { calJM--; if (calJM<1){calJM=12;calJY--;} renderCalendar(); });
-$("#calNext").addEventListener("click", () => { calJM++; if (calJM>12){calJM=1;calJY++;} renderCalendar(); });
+// one short line per exam: day (and weekday), time, applicant — type, status
+function calSummaryRows(list) {
+  return list.map(e => {
+    const [y, m, d] = e.examDateJ, wd = FA_WEEKDAY[Jalali.toDate(y, m, d).getDay()];
+    return `<div class="list-item cal-row" data-open-exam="${e.id}">
+      <div class="cal-when"><b>${faNum(d)}</b><small>${wd}</small>${e.examTime ? `<small dir="ltr">${faNum(e.examTime)}</small>` : ""}</div>
+      <div class="main"><div class="title">${esc(applicantName(getApplicant(e.applicantId)))}</div>
+        <div class="sub">${esc(e.examType || "")}${e.teacherId ? " · " + esc(getTeacher(e.teacherId)?.name || "") : ""}${scoreText(e) ? ` · <bdi dir="ltr">${esc(scoreText(e))}</bdi>` : ""}</div></div>
+      ${chipHtml(e)}
+    </div>`;
+  }).join("");
+}
+$("#calSelectedCount").addEventListener("click", (e) => { if (e.target.closest("#calShowMonth")) { calSelectedDay = null; renderCalendar(); } });
+$("#calPrev").addEventListener("click", () => { calJM--; if (calJM<1){calJM=12;calJY--;} calSelectedDay = null; renderCalendar(); });
+$("#calNext").addEventListener("click", () => { calJM++; if (calJM>12){calJM=1;calJY++;} calSelectedDay = null; renderCalendar(); });
 
 /* ---------------------------------------------------------------------- */
 /* REPORTS                                                                 */
@@ -1344,24 +1435,27 @@ function buildMessages(e, kind = "auto") {
   const when = [...examDateLines(e), e.examTime ? `⏰ ساعت: ${faNum(e.examTime)}` : ""].filter(Boolean);
   const result = sc ? `📊 نمره: ${sc}` : e.result ? `📊 نتیجه: ${e.result}` : "";
   const center = /center|مرکز/i.test(type);
+  /* The applicant (داوطلب) gets a formal message (Mahdi, Dec 2026): «شما», no casual wording, emojis only on the
+     detail lines. Layout kept from his sample: greeting, intro, details, two tips (ready early, passport), wish. */
   const tips = center
-    ? ["📍 لطفاً حداقل ۳۰ دقیقه زودتر در محل آزمون باش", "🛂 پاسپورتت رو حتماً همراه داشته باش"]
-    : ["✅ لطفاً ۳۰ دقیقه قبل آماده باش", "💻 اینترنت، وب‌کم و میکروفون رو چک کن 🎧", "🛂 پاسپورتت رو دم دستت بذار"];
+    ? ["✅ خواهشمند است ۳۰ دقیقه پیش از شروع آزمون در محل آزمون حضور داشته باشید.", "🛂 لطفاً گذرنامهٔ خود را همراه داشته باشید."]
+    : ["✅ خواهشمند است ۳۰ دقیقه پیش از شروع آزمون آماده باشید.", "🛂 لطفاً گذرنامهٔ خود را در دسترس داشته باشید."];
+  const WISH = "با آرزوی موفقیت 🌹";
   let intro, outro, body = [];
-  if (kind === "dayBefore") { intro = `⏰ یادآوری: فردا آزمون ${type} داری! 📚`; body = tips; outro = "😴 امشب خوب استراحت کن\n🍀 با آرزوی موفقیت، می‌ترکونی 💪🌟"; }
-  else if (kind === "morning") { intro = `☀️ صبح بخیر! امروز روز آزمون ${type}ـه 💪`; body = tips; outro = "🍀 آرامشت رو حفظ کن، مطمئنم عالی میشه 🌟✨"; }
+  if (kind === "dayBefore") { intro = `یادآوری می‌شود که آزمون ${type} شما فردا برگزار خواهد شد. جزئیات آزمون به شرح زیر است:`; body = tips; outro = "خواهشمند است امشب به‌خوبی استراحت کنید.\n" + WISH; }
+  else if (kind === "morning") { intro = `آزمون ${type} شما امروز برگزار می‌شود. جزئیات آزمون به شرح زیر است:`; body = tips; outro = WISH; }
   else if (kind === "score") {
-    if (e.status === "success") { intro = `🎉🎉 تبریک! نتیجهٔ آزمون ${type} اومد 🥳`; outro = "👏 بهت افتخار می‌کنیم! 💐🌟"; }
-    else if (e.status === "failed") { intro = `نتیجهٔ آزمون ${type} اومد 📩`; outro = "💪 ناراحت نباش، دفعهٔ بعد حتماً بهتر میشه 🌱\n🤝 ما کنارتیم"; }
-    else { intro = `📩 نتیجهٔ آزمون ${type}`; outro = "🌹 هر سؤالی داشتی در خدمتم"; }
-  } else { intro = "امیدوارم حالت خوب باشه 😊\nجزئیات آزمونت 👇"; body = isOpen(e) || e.status === "requested" ? tips : []; outro = "🍀 با آرزوی موفقیت 🌟"; }
+    if (e.status === "success") { intro = `با کمال مسرت، نتیجهٔ آزمون ${type} شما اعلام شد. این موفقیت را صمیمانه به شما تبریک عرض می‌کنیم.`; outro = "با احترام"; }
+    else if (e.status === "failed") { intro = `نتیجهٔ آزمون ${type} شما اعلام شد و به شرح زیر است:`; outro = "در صورت تمایل برای ثبت‌نام مجدد، در خدمت شما هستیم.\nبا احترام"; }
+    else { intro = `نتیجهٔ آزمون ${type} شما به شرح زیر است:`; outro = "در صورت هرگونه پرسش، در خدمت شما هستیم.\nبا احترام"; }
+  } else { intro = "جزئیات آزمون شما به شرح زیر است:"; body = isOpen(e) || e.status === "requested" ? tips : []; outro = WISH; }
 
   // null = line left out, "" = blank line; tidy() drops doubled blanks
   const tidy = (lines) => lines.filter(l => l !== null && l !== undefined)
     .filter((l, i, arr) => l !== "" || (i > 0 && arr[i - 1] !== "")).join("\n").trim();
   const opt = (v) => v || null;
   const applicant = tidy([
-    `سلام ${name} عزیز 🌹`, intro, "",
+    "با سلام و احترام", `${name} گرامی`, "", intro, "",
     `📝 آزمون: ${type}`, ...when, `📌 وضعیت: ${STATUS_LABEL[e.status] || ""}`, opt(result),
     "", ...body, "", outro,
   ]);
@@ -1381,6 +1475,17 @@ function buildMessages(e, kind = "auto") {
   ]) : "معرفی برای این آزمون ثبت نشده است.";
   return { applicant, teacher, referrer };
 }
+// «ارسال شد» ticks on the messages page (applicant and teacher), same marks as the reminders card
+function syncSentBoxes() {
+  const e = DATA.exams.find(x => x.id === $("#msgExamSelect").value);
+  for (const [w, sel] of [["a", "#sentA"], ["t", "#sentT"]]) {
+    const box = $(sel); if (!box) continue;
+    box.disabled = !e || !e.examDateJ || (w === "t" && !e.teacherId);
+    box.checked = !!e && isNotified(e, w);
+  }
+}
+$("#sentA")?.addEventListener("change", (ev) => setNotified($("#msgExamSelect").value, "a", ev.target.checked));
+$("#sentT")?.addEventListener("change", (ev) => setNotified($("#msgExamSelect").value, "t", ev.target.checked));
 function showMessages() {
   const id = $("#msgExamSelect").value;
   if (!id) { $("#msgArea").style.display = "none"; return; }
@@ -1391,6 +1496,7 @@ function showMessages() {
   $("#msgTeacher").value = m.teacher;
   $("#msgReferrer").value = m.referrer;
   $("#msgArea").style.display = "block";
+  syncSentBoxes();
 }
 $("#msgExamSelect").addEventListener("change", showMessages);
 // jump from an exam straight to its messages (type «بر اساس وضعیت»)
@@ -1407,6 +1513,17 @@ function openMessagesFor(id) {
   $("#msgArea").scrollIntoView?.({ block: "start" });
 }
 $("#msgKind").addEventListener("change", showMessages);
+// «اشتراک»: the phone's share sheet (send with any app); where there is none, copy instead
+document.addEventListener("click", async (e) => {
+  const btn = e.target.closest("[data-share]");
+  if (!btn) return;
+  const text = $("#" + btn.dataset.share)?.value || "";
+  if (!text) return;
+  const ok = await shareText(text);
+  const who = { msgApplicant: "a", msgTeacher: "t" }[btn.dataset.share], id = $("#msgExamSelect").value;
+  const ex = DATA.exams.find(x => x.id === id);
+  if (ok && who && ex?.examDateJ && !isNotified(ex, who)) setNotified(id, who, true);
+});
 document.addEventListener("click", (e) => {
   const btn = e.target.closest("[data-copy]");
   if (!btn) return;
@@ -1713,7 +1830,7 @@ $("#fileRestore").addEventListener("change", async (ev) => {
 /* ---------------------------------------------------------------------- */
 const SCHEMA = {
   applicants: { sheet: "Applicants", cols: ["id","firstName","lastName","phone","email","passportNumber","birthDateJ","nationality","notes","createdAt","updatedAt","deleted","firstNameEn","lastNameEn"] },
-  exams: { sheet: "Exams", cols: ["id","applicantId","applicantName","examType","status","examDate","examTime","teacherId","teacherName","referrerId","referrerName","amount","result","notes","history","createdAt","updatedAt","deleted","accountUser","accountPass","currency","scores","score","referrerFee"] },
+  exams: { sheet: "Exams", cols: ["id","applicantId","applicantName","examType","status","examDate","examTime","teacherId","teacherName","referrerId","referrerName","amount","result","notes","history","createdAt","updatedAt","deleted","accountUser","accountPass","currency","scores","score","referrerFee","notified"] },
   teachers: { sheet: "Teachers", cols: ["id","name","phone","notes","updatedAt","deleted"] },
   referrers: { sheet: "Referrers", cols: ["id","name","phone","notes","updatedAt","deleted"] },
   examTypes: { sheet: "ExamTypes", cols: ["id","name","updatedAt","deleted"] },
@@ -1743,6 +1860,7 @@ function toRow(store, r, ctx) {
       amount: String(r.amount || 0), result: r.result || "", notes: r.notes || "",
       history: JSON.stringify(r.history || []), createdAt: r.createdAt || "",
       accountUser: r.accountUser || "", accountPass: r.accountPass || "", currency: r.currency || "", referrerFee: r.referrerFee ? String(r.referrerFee) : "",
+      notified: r.notified && Object.keys(r.notified).length ? JSON.stringify(r.notified) : "",
       scores: Scores.hasScores(r.scores) ? JSON.stringify(r.scores) : "", score: String(Scores.mainScore(r.examType, r.scores) ?? ""), ...tail };
   }
   if (store === "examTypes") return { id: r.id, name: r.name || "", ...tail };
@@ -1764,6 +1882,8 @@ function fromRow(store, row) {
     const st = s("status").trim();
     let history = [];
     try { const h = JSON.parse(s("history") || "[]"); if (Array.isArray(h)) history = h; } catch { /* keep [] */ }
+    let notified = {};
+    try { const o = JSON.parse(s("notified") || "{}"); if (o && typeof o === "object" && !Array.isArray(o)) notified = o; } catch { /* keep {} */ }
     let scores = {};
     try { const o = JSON.parse(s("scores") || "{}"); if (o && typeof o === "object" && !Array.isArray(o)) scores = o; } catch { /* keep {} */ }
     return { id, applicantId: s("applicantId"), examType: s("examType"),
@@ -1772,7 +1892,7 @@ function fromRow(store, row) {
       teacherId: s("teacherId"), referrerId: s("referrerId"),
       amount: Number(toLatinDigits(s("amount")).replace(/[,٬\s]/g, "")) || 0,
       result: s("result"), notes: s("notes"), history, createdAt: s("createdAt") || updatedAt,
-      accountUser: s("accountUser"), accountPass: s("accountPass"), currency: s("currency").trim().toLowerCase(), scores,
+      accountUser: s("accountUser"), accountPass: s("accountPass"), currency: s("currency").trim().toLowerCase(), scores, notified,
       referrerFee: Number(toLatinDigits(s("referrerFee")).replace(/[,٬\s]/g, "")) || 0, updatedAt };
   }
   if (store === "examTypes") return { id, name: s("name"), updatedAt };
@@ -2116,13 +2236,20 @@ async function migrateStatuses() {
   if ("serviceWorker" in navigator) {
     const hadController = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" })
-      .then((reg) => reg.update()).catch(() => {});
-    // A new service worker took over: reload once so the new code runs now.
+      .then((reg) => {
+        reg.update();
+        // the app often stays open on the phone: look for a new version each time it comes back, and every 15 minutes
+        document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") reg.update().catch(() => {}); });
+        setInterval(() => reg.update().catch(() => {}), 15 * 60000);
+      }).catch(() => {});
+    // A new service worker took over: reload once so the new code runs now,
+    // but never under an open form (that would lose what is being typed): then right after it closes.
     let reloaded = false;
+    const reloadNow = () => { if (reloaded) return; reloaded = true; location.reload(); };
     navigator.serviceWorker.addEventListener("controllerchange", () => {
       if (!hadController || reloaded) return;
-      reloaded = true;
-      location.reload();
+      if ($("#modalOverlay").classList.contains("open")) { pendingReload = reloadNow; toast("نسخهٔ جدید آماده است؛ بعد از بستن این پنجره بارگذاری می‌شود"); }
+      else reloadNow();
     });
   }
 })();

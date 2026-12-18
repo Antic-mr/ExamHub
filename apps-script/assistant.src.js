@@ -2,7 +2,7 @@
    ثبت سریع با هوش مصنوعی (Gemini) برای اپ + ربات تلگرام. کنار Code.gs در همان پروژهٔ Apps Script.
    Secrets live only in Script Properties, never here:
      GEMINI_API_KEY  کلید Gemini (aistudio.google.com/apikey)      GEMINI_MODEL  اختیاری، پیش‌فرض gemini-2.5-flash
-     TG_BOT_TOKEN    توکن ربات از BotFather                          TG_OWNER_ID   شناسهٔ عددی تلگرام مهدی
+     TG_BOT_TOKEN    توکن ربات از BotFather                          TG_OWNER_ID   شناسهٔ عددی تلگرام (چند شناسه: با کاما)
      EXAMHUB_TOKEN   همان توکن همگام‌سازی اپ                          TG_SECRET     خودکار با setupTelegram ساخته می‌شود
    In Code.gs, the first line inside doPost(e):
        var quick = examhubAssistant_(e); if (quick) return quick;
@@ -13,7 +13,7 @@ var EH_STATUS_LABEL = { requested: 'متقاضی آزمون', upcoming: 'پیش�
 // same sheets and columns as SCHEMA in js/app.js
 var EH_SCHEMA = {
   Applicants: ['id','firstName','lastName','phone','email','passportNumber','birthDateJ','nationality','notes','createdAt','updatedAt','deleted','firstNameEn','lastNameEn'],
-  Exams: ['id','applicantId','applicantName','examType','status','examDate','examTime','teacherId','teacherName','referrerId','referrerName','amount','result','notes','history','createdAt','updatedAt','deleted','accountUser','accountPass','currency','scores','score','referrerFee'],
+  Exams: ['id','applicantId','applicantName','examType','status','examDate','examTime','teacherId','teacherName','referrerId','referrerName','amount','result','notes','history','createdAt','updatedAt','deleted','accountUser','accountPass','currency','scores','score','referrerFee','notified'],
   Teachers: ['id','name','phone','notes','updatedAt','deleted'],
   Referrers: ['id','name','phone','notes','updatedAt','deleted'],
   ExamTypes: ['id','name','updatedAt','deleted']
@@ -154,7 +154,8 @@ function ehTelegram_(u) {
   var chat = msg ? msg.chat.id : cb.message.chat.id;
   var owner = ehProp_('TG_OWNER_ID');
   if (!owner) { ehTg_('sendMessage', { chat_id: chat, text: 'شناسهٔ تلگرام تو: ' + from.id + '\nآن را در Script Properties با نام TG_OWNER_ID بگذار.' }); return; }
-  if (String(from.id) !== String(owner)) { if (cb) ehTg_('answerCallbackQuery', { callback_query_id: cb.id }); return; } // only Mahdi
+  // only the owners: TG_OWNER_ID may hold several ids, separated by commas or spaces
+  if (String(owner).split(/[\s,]+/).indexOf(String(from.id)) < 0) { if (cb) ehTg_('answerCallbackQuery', { callback_query_id: cb.id }); return; }
   if (msg) {
     var text = String(msg.text || '').trim();
     if (!text || /^\/(start|help)/.test(text)) { ehTg_('sendMessage', { chat_id: chat, text: EH_HELP }); return; }
@@ -255,7 +256,7 @@ function ehSave_(d) {
     status: EH_STATUS_LABEL[p.status] || EH_STATUS_LABEL.upcoming, examDate: p.dateJ ? Jalali.format(p.dateJ[0], p.dateJ[1], p.dateJ[2]) : '',
     examTime: p.time || '', teacherId: ids.teacher, teacherName: names.teacher, referrerId: ids.referrer, referrerName: names.referrer,
     amount: String(p.amount || 0), result: '', notes: p.notes || '', history: '[]', createdAt: now, accountUser: '', accountPass: '',
-    currency: p.currency || '', referrerFee: '', scores: '', score: '', updatedAt: now, deleted: '' });
+    currency: p.currency || '', referrerFee: '', scores: '', score: '', notified: '', updatedAt: now, deleted: '' });
   var res = JSON.parse(doPost({ parameter: {}, postData: { contents: JSON.stringify({ action: 'sync', token: ehProp_('EXAMHUB_TOKEN'), since: Date.now(), tables: tables }) } }).getContent());
   return res.ok ? { ok: true } : { ok: false, error: res.error === 'unauthorized' ? 'EXAMHUB_TOKEN با توکن همگام‌سازی یکی نیست' : (res.error || 'خطای ناشناخته') };
 }

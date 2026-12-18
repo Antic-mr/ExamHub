@@ -182,19 +182,21 @@
       </select></div>
       <div class="flex-between mb8">
         <h2 style="margin:0">پیام متقاضی</h2>
-        <button class="btn ghost sm" data-copy="msgApplicant">کپی</button>
+        <label class="sent-toggle small"><input type="checkbox" id="sentA"> ارسال شد</label>
+        <span class="msg-actions"><button class="btn ghost sm" data-copy="msgApplicant">📋 کپی</button><button class="btn sm" data-share="msgApplicant">📤 اشتراک</button></span>
       </div>
       <textarea class="msg" id="msgApplicant"></textarea>
 
       <div class="flex-between mb8" style="margin-top:16px">
         <h2 style="margin:0">پیام استاد</h2>
-        <button class="btn ghost sm" data-copy="msgTeacher">کپی</button>
+        <label class="sent-toggle small"><input type="checkbox" id="sentT"> ارسال شد</label>
+        <span class="msg-actions"><button class="btn ghost sm" data-copy="msgTeacher">📋 کپی</button><button class="btn sm" data-share="msgTeacher">📤 اشتراک</button></span>
       </div>
       <textarea class="msg" id="msgTeacher"></textarea>
 
       <div class="flex-between mb8" style="margin-top:16px">
         <h2 style="margin:0">پیام معرف</h2>
-        <button class="btn ghost sm" data-copy="msgReferrer">کپی</button>
+        <span class="msg-actions"><button class="btn ghost sm" data-copy="msgReferrer">📋 کپی</button><button class="btn sm" data-share="msgReferrer">📤 اشتراک</button></span>
       </div>
       <textarea class="msg" id="msgReferrer"></textarea>
     </div>

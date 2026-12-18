@@ -85,6 +85,20 @@ test("bot: without TG_OWNER_ID it only tells you your id; strangers and a wrong 
   assert.equal(examRows(server).length, 0);
 });
 
+test("bot: TG_OWNER_ID can list several ids", () => {
+  const server = new MockScript(); seedPeople(server);
+  const gs = appsScript(server, { TG_OWNER_ID: "97399246, 5234590309" });
+  for (const id of [97399246, 5234590309]) {
+    gs.say("سارا احمدی TOEFL فردا", id);
+    assert.equal(gs.last("sendMessage").chat_id, id);
+    gs.tap(gs.buttons().find(b => b.text === "✅ ثبت").callback_data, id);
+  }
+  assert.equal(examRows(server).length, 2);
+  const n = gs.tg.length;
+  gs.say("سارا احمدی TOEFL فردا", 9739924); // a prefix of an owner id is not an owner
+  assert.equal(gs.tg.length, n);
+});
+
 test("bot: a sentence -> preview with ✅ -> row in the sheet -> the app gets the exam", async () => {
   const server = new MockScript(); seedPeople(server);
   const gs = appsScript(server, { TG_OWNER_ID: String(OWNER) });
@@ -158,4 +172,14 @@ test("Assistant.gs is up to date with js/quickadd.js (run npm run build:gs)", ()
   const before = SRC;
   require("../apps-script/build.js");
   assert.equal(fs.readFileSync(path.join(__dirname, "..", "apps-script", "Assistant.gs"), "utf8"), before);
+});
+
+test("Assistant.gs uses the app's sheet columns and status labels", () => {
+  const app = fs.readFileSync(path.join(__dirname, "..", "js", "app.js"), "utf8");
+  const gs = appsScript(new MockScript());
+  const schema = {};
+  for (const m of app.matchAll(/sheet: "(\w+)", cols: (\[[^\]]*\])/g)) schema[m[1]] = JSON.parse(m[2]);
+  assert.deepEqual(JSON.parse(JSON.stringify(gs.ctx.EH_SCHEMA)), schema);
+  const labels = vm.runInNewContext("(" + app.match(/const STATUS_LABEL = (\{[^}]*\})/)[1] + ")");
+  assert.deepEqual(JSON.parse(JSON.stringify(gs.ctx.EH_STATUS_LABEL)), JSON.parse(JSON.stringify(labels)));
 });
