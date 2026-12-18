@@ -1202,12 +1202,11 @@ let calJY, calJM, calSelectedDay;
 function renderCalendar() {
   if (!calJY) {
     const t = Jalali.fromDate(new Date());
-    calJY = t[0]; calJM = t[1]; calSelectedDay = t[2];
+    calJY = t[0]; calJM = t[1]; calSelectedDay = null; // null = the whole month is listed below the grid
   }
   const todayJ = Jalali.fromDate(new Date());
   const daysInMonth = Jalali.jalMonthLength(calJY, calJM);
-  if (!calSelectedDay) calSelectedDay = Math.min(todayJ[2], daysInMonth);
-  else if (calSelectedDay > daysInMonth) calSelectedDay = daysInMonth;
+  if (calSelectedDay && calSelectedDay > daysInMonth) calSelectedDay = null;
   $("#calTitle").textContent = `${Jalali.MONTH_NAMES[calJM-1]} ${String(calJY).replace(/\d/g, d => "۰۱۲۳۴۵۶۷۸۹"[d])}`;
   const firstOfMonthDate = Jalali.toDate(calJY, calJM, 1);
   const lastOfMonthDate = Jalali.toDate(calJY, calJM, daysInMonth);
@@ -1239,20 +1238,43 @@ function renderCalendar() {
     </button>`;
   }
   $("#calGrid").innerHTML = html;
+  // tap a day: only that day below; tap it again (or «کل ماه») for the whole month
   $$(".day[data-day]", $("#calGrid")).forEach(el => el.addEventListener("click", () => {
-    calSelectedDay = Number(el.dataset.day);
+    const d = Number(el.dataset.day);
+    calSelectedDay = calSelectedDay === d ? null : d;
     renderCalendar();
   }));
+  const faY = faNum(calJY);
+  if (!calSelectedDay) {
+    const all = Object.values(examsByDay).flat().sort((x, y) => examSortKey(x) - examSortKey(y));
+    $("#calSelectedTitle").textContent = `آزمون‌های ${Jalali.MONTH_NAMES[calJM-1]} ${faY}`;
+    $("#calSelectedCount").textContent = `${all.length.toLocaleString("fa-IR")} آزمون`;
+    $("#calDayExams").innerHTML = all.length ? calSummaryRows(all) : `<div class="empty">در این ماه آزمونی ثبت نشده است.</div>`;
+    return;
+  }
   const selected = examsByDay[calSelectedDay] || [];
-  const dateLabel = `${calSelectedDay.toLocaleString("fa-IR")} ${Jalali.MONTH_NAMES[calJM-1]} ${String(calJY).replace(/\d/g, d => "۰۱۲۳۴۵۶۷۸۹"[d])}`;
+  const dateLabel = `${calSelectedDay.toLocaleString("fa-IR")} ${Jalali.MONTH_NAMES[calJM-1]} ${faY}`;
   const selG = new Date(firstOfMonthDate.getFullYear(), firstOfMonthDate.getMonth(), firstOfMonthDate.getDate() + calSelectedDay - 1);
   $("#calSelectedTitle").innerHTML = `${esc(dateLabel)} · <bdi dir="ltr">${selG.getFullYear()}-${String(selG.getMonth()+1).padStart(2,"0")}-${String(selG.getDate()).padStart(2,"0")}</bdi>`;
-  $("#calSelectedCount").textContent = `${selected.length.toLocaleString("fa-IR")} آزمون`;
+  $("#calSelectedCount").innerHTML = `${selected.length.toLocaleString("fa-IR")} آزمون <button type="button" class="btn sm secondary" id="calShowMonth">کل ماه</button>`;
   selected.sort((x,y) => examSortKey(x)-examSortKey(y));
-  $("#calDayExams").innerHTML = selected.length ? renderExamRows(selected) : `<div class="empty">برای این روز آزمونی ثبت نشده است.</div>`;
+  $("#calDayExams").innerHTML = selected.length ? calSummaryRows(selected) : `<div class="empty">برای این روز آزمونی ثبت نشده است.</div>`;
 }
-$("#calPrev").addEventListener("click", () => { calJM--; if (calJM<1){calJM=12;calJY--;} renderCalendar(); });
-$("#calNext").addEventListener("click", () => { calJM++; if (calJM>12){calJM=1;calJY++;} renderCalendar(); });
+// one short line per exam: day (and weekday), time, applicant — type, status
+function calSummaryRows(list) {
+  return list.map(e => {
+    const [y, m, d] = e.examDateJ, wd = FA_WEEKDAY[Jalali.toDate(y, m, d).getDay()];
+    return `<div class="list-item cal-row" data-open-exam="${e.id}">
+      <div class="cal-when"><b>${faNum(d)}</b><small>${wd}</small>${e.examTime ? `<small dir="ltr">${faNum(e.examTime)}</small>` : ""}</div>
+      <div class="main"><div class="title">${esc(applicantName(getApplicant(e.applicantId)))}</div>
+        <div class="sub">${esc(e.examType || "")}${e.teacherId ? " · " + esc(getTeacher(e.teacherId)?.name || "") : ""}${scoreText(e) ? ` · <bdi dir="ltr">${esc(scoreText(e))}</bdi>` : ""}</div></div>
+      ${chipHtml(e)}
+    </div>`;
+  }).join("");
+}
+$("#calSelectedCount").addEventListener("click", (e) => { if (e.target.closest("#calShowMonth")) { calSelectedDay = null; renderCalendar(); } });
+$("#calPrev").addEventListener("click", () => { calJM--; if (calJM<1){calJM=12;calJY--;} calSelectedDay = null; renderCalendar(); });
+$("#calNext").addEventListener("click", () => { calJM++; if (calJM>12){calJM=1;calJY++;} calSelectedDay = null; renderCalendar(); });
 
 /* ---------------------------------------------------------------------- */
 /* REPORTS                                                                 */

@@ -370,3 +370,8 @@ small.g{color:var(--muted);font-size:11px;font-weight:400;display:inline-block;m
 .notify-btns .btn{padding:3px 8px; font-size:12px}
 .sent-toggle{display:flex; align-items:center; gap:4px; margin:0; white-space:nowrap}
 #btnNotifyOn{margin-bottom:8px}
+.cal-row{gap:10px}
+.cal-when{display:flex; flex-direction:column; align-items:center; min-width:46px; line-height:1.2}
+.cal-when b{font-size:16px}
+.cal-when small{font-size:10px; color:var(--muted)}
+#calSelectedCount{display:flex; align-items:center; gap:6px}
