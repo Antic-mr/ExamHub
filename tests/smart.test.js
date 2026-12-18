@@ -183,3 +183,27 @@ test("«📨 پیام» on an exam opens the messages page on it, the type chose
   assert.equal(d.$("#msgExamSelect").value, tm.id);
   assert.deepEqual(d.errors.map(String), []);
 });
+
+test("«📤 اشتراک» opens the phone's share sheet with the message, or copies where there is none", async () => {
+  const d = await device();
+  const { a } = await people(d);
+  await d.addExam({ examType: "IELTS", status: "upcoming", examDateJStr: d.jDate(5), notes: "x" }, { applicantId: a.id });
+  const e = await byNote(d, "x");
+  d.click('.tab-btn[data-view="exams"]');
+  d.click(d.$(`#examsList [data-goto-msg="${e.id}"]`));
+  for (const k of ["msgApplicant", "msgTeacher", "msgReferrer"]) assert.ok(d.$(`[data-share="${k}"]`), k);
+  const shared = [];
+  Object.defineProperty(d.window.navigator, "share", { value: async (o) => { shared.push(o); }, configurable: true });
+  d.click('[data-share="msgApplicant"]');
+  await wait(20);
+  assert.equal(shared.length, 1);
+  assert.equal(shared[0].text, d.$("#msgApplicant").value);
+  // no share sheet: copied instead
+  delete d.window.navigator.share;
+  const copied = [];
+  Object.defineProperty(d.window.navigator, "clipboard", { value: { writeText: async (t) => { copied.push(t); } }, configurable: true });
+  d.click('[data-share="msgApplicant"]');
+  await wait(20);
+  assert.equal(copied[0], d.$("#msgApplicant").value);
+  assert.match(d.toast(), /کپی شد/);
+});

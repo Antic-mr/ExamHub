@@ -437,6 +437,7 @@ function openMessageModal(id, kind) {
     <textarea class="msg" id="msgQuick">${esc(text)}</textarea>
     <div class="modal-actions">
       <button class="btn block" data-copy="msgQuick">📋 کپی</button>
+      <button class="btn block" data-share="msgQuick">📤 اشتراک</button>
       <a class="btn secondary block" target="_blank" rel="noopener" href="https://t.me/share/url?url=%20&text=${encodeURIComponent(text)}">✈️ تلگرام</a>
     </div>`);
   $("#mClose").onclick = closeModal;
@@ -1407,6 +1408,18 @@ function openMessagesFor(id) {
   $("#msgArea").scrollIntoView?.({ block: "start" });
 }
 $("#msgKind").addEventListener("change", showMessages);
+// «اشتراک»: the phone's share sheet (send with any app); where there is none, copy instead
+document.addEventListener("click", async (e) => {
+  const btn = e.target.closest("[data-share]");
+  if (!btn) return;
+  const text = $("#" + btn.dataset.share)?.value || "";
+  if (!text) return;
+  if (navigator.share) {
+    try { await navigator.share({ text }); } catch (err) { if (err?.name !== "AbortError") toast("اشتراک ممکن نشد"); }
+    return;
+  }
+  navigator.clipboard?.writeText(text).then(() => toast("این مرورگر اشتراک ندارد؛ کپی شد")).catch(() => toast("اشتراک ممکن نشد"));
+});
 document.addEventListener("click", (e) => {
   const btn = e.target.closest("[data-copy]");
   if (!btn) return;
