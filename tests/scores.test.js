@@ -35,7 +35,7 @@ test("CENT-S: totals per column, only the correct count is the score", () => {
   assert.deepEqual([t.c, t.i, t.u], [49, 16, 0]);
   assert.equal(Scores.autoOverall("cents", s), 49);
   assert.equal(Scores.mainScore("CENT-S", s), 49);
-  assert.equal(Scores.summary("CENT-S", { ...s, overall: 49 }), "49 درست (16 غلط، 0 نزده)");
+  assert.equal(Scores.summary("CENT-S", { ...s, overall: 49 }), "49 درست (16 غلط، 0 نزده) — RC 10 · Math 14/1 · RTD 15 · Bio 1/9 · Chem 4/6 · Phys 5");
 });
 
 test("old result text Overall=R/L/S/W is read in either order", () => {

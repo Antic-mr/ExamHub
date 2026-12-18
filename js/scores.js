@@ -93,7 +93,11 @@ function summary(type, s) {
   const n = (v) => (isNum(v) ? String(v) : "—");
   if (sc.cents) {
     const t = centsTotals(s);
-    return `${n(isNum(s.overall) ? s.overall : t.c)} درست (${t.i} غلط، ${t.u} نزده)`;
+    // per section: correct, then /incorrect when there are any
+    const SHORT = { rc: "RC", math: "Math", rtd: "RTD", bio: "Bio", chem: "Chem", phys: "Phys" };
+    const secs = CENTS_SECTIONS.filter(([k]) => isNum(s[`${k}_c`]) || isNum(s[`${k}_i`]))
+      .map(([k]) => `${SHORT[k]} ${n(s[`${k}_c`] ?? 0)}${s[`${k}_i`] ? "/" + s[`${k}_i`] : ""}`);
+    return `${n(isNum(s.overall) ? s.overall : t.c)} درست (${t.i} غلط، ${t.u} نزده)` + (secs.length ? " — " + secs.join(" · ") : "");
   }
   if (sc.generic) return isNum(s.overall) ? String(s.overall) : String(s.overall ?? "");
   const parts = sc.skills.filter(f => isNum(s[f[0]])).map(f => `${f[2]} ${n(s[f[0]])}`);
