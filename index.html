@@ -14,6 +14,7 @@
 <header class="topbar">
   <h1>📘 ExamHub</h1>
   <div class="top-actions">
+    <button class="icon-btn" id="btnQuick" title="ثبت سریع با یک جمله">✨</button>
     <button class="icon-btn" id="btnSync" title="همگام‌سازی">☁️</button>
     <button class="icon-btn" id="btnTheme" title="تغییر تم">🌓</button>
   </div>
@@ -29,6 +30,7 @@
       <div class="stat"><div class="num" id="statDone">0</div><div class="lbl">آزمون داده‌شده</div></div>
       <div class="stat" id="statSuccessTile" style="cursor:pointer"><div class="num" id="statSuccess">0</div><div class="lbl">آزمون موفق</div></div>
     </div>
+    <button type="button" class="card quick-card" id="quickCard">✨ <span>ثبت سریع آزمون با یک جمله…</span></button>
     <div id="overdueNote" class="card" style="display:none; cursor:pointer; font-size:13px; border-color:var(--warn)"></div>
     <div class="card">
       <h2>آزمون‌های امروز</h2>
@@ -259,6 +261,7 @@
 <script src="./js/datepick.js"></script>
 <script src="./js/list.js"></script>
 <script src="./js/contacts.js"></script>
+<script src="./js/quickadd.js"></script>
 <script src="./js/app.js"></script>
 </body>
 </html>
