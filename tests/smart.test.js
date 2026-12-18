@@ -207,3 +207,43 @@ test("«📤 اشتراک» opens the phone's share sheet with the message, or c
   assert.equal(copied[0], d.$("#msgApplicant").value);
   assert.match(d.toast(), /کپی شد/);
 });
+
+test("reminder to tell the applicant and the teacher: marks per person, reset by a new date, synced", async () => {
+  const s = new MockScript();
+  const d = await device({ server: s });
+  const { a, t } = await people(d);
+  await d.addExam({ examType: "IELTS", status: "upcoming", examDateJStr: d.jDate(1), examTime: "09:00", teacherId: t.id, notes: "n" }, { applicantId: a.id });
+  let e = await byNote(d, "n");
+  d.click('.tab-btn[data-view="dashboard"]');
+  assert.match(d.$("#smartList .notify-alert").textContent, /۲ پیام/);
+  assert.equal(d.$$(`#smartList [data-notify-share="${e.id}"]`).length, 2, "applicant and teacher");
+
+  // sharing the applicant message marks it sent
+  const shared = [];
+  Object.defineProperty(d.window.navigator, "share", { value: async (o) => { shared.push(o.text); }, configurable: true });
+  d.click(d.$(`#smartList [data-notify-share="${e.id}"][data-who="a"]`));
+  await d.until(async () => (await byNote(d, "n")).notified?.a === d.jDate(1), "applicant marked");
+  assert.match(shared[0], /سلام سارا احمدی عزیز/);
+  assert.match(shared[0], /فردا آزمون IELTS/);
+  await d.until(() => /۱ پیام/.test(d.$("#smartList").textContent), "count drops");
+
+  // the teacher by hand ("✓ فرستادم"), then nothing left
+  d.click(d.$(`#smartList [data-notify-toggle="${e.id}"][data-who="t"]`));
+  await d.until(async () => !!(await byNote(d, "n")).notified?.t, "teacher marked");
+  await d.until(() => !d.$("#smartList .notify-alert"), "alert gone");
+
+  // the messages page shows the same ticks
+  d.click(d.$(`#upcomingExams [data-goto-msg="${e.id}"]`));
+  assert.equal(d.$("#sentA").checked, true);
+  assert.equal(d.$("#sentT").checked, true);
+
+  // goes to the sheet and back
+  await d.connect();
+  assert.deepEqual(JSON.parse(s.row("Exams", e.id).notified), { a: d.jDate(1), t: d.jDate(1) });
+
+  // a new date asks again
+  await d.editExam(e.id, { examDateJStr: d.jDate(2) });
+  d.click('.tab-btn[data-view="dashboard"]');
+  assert.match(d.$("#smartList .notify-alert").textContent, /۲ پیام/);
+  assert.deepEqual(d.errors.map(String), []);
+});
