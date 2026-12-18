@@ -2088,6 +2088,129 @@ $("#btnFab").addEventListener("click", () => {
 });
 
 /* ---------------------------------------------------------------------- */
+/* QUICK ADD: one sentence -> a pre-filled exam form (js/quickadd.js)      */
+/* ---------------------------------------------------------------------- */
+// The sentence is understood by Gemini through the Apps Script web app (action "parse", key kept in
+// the script's properties) when that is set up; otherwise, or if it fails, by local rules. Only the
+// sentence, exam types and teacher/referrer names go to the AI; applicants are matched on this device.
+const QUICK_EXAMPLE = "مثال: علی رضایی آیلتس آنلاین ۵ دی ساعت ۱۰ صبح، استاد شیبانی، معرف ربانی، ۲ میلیون";
+function quickCtx() {
+  const names = (r, ...extra) => [r.name, ...extra, ...String(r.notes || "").split(/[\/,،\n]/)].map(x => String(x || "").trim()).filter(Boolean);
+  return {
+    today: Jalali.fromDate(new Date()),
+    types: DATA.examTypes.map(t => t.name),
+    applicants: DATA.applicants.map(a => ({ id: a.id, phone: a.phone, names: [applicantName(a), applicantNameEn(a)].filter(x => x && x !== "—") })),
+    teachers: DATA.teachers.map(t => ({ id: t.id, phone: t.phone, names: names(t) })),
+    referrers: DATA.referrers.map(r => ({ id: r.id, phone: r.phone, names: names(r) })),
+  };
+}
+async function quickUnderstand(text, ctx) {
+  const local = QuickAdd.parseLocal(text, ctx);
+  if (!syncCfg || !navigator.onLine) return { parsed: local, how: "local" };
+  try {
+    const t = ctx.today, g = gregStr(t);
+    const res = await callScript(syncCfg, { action: "parse", text, context: {
+      todayJalali: Jalali.format(...t), todayGregorian: g, weekday: Jalali.WEEKDAYS[Jalali.toDate(...t).getDay()],
+      examTypes: ctx.types, statuses: STATUS_LABEL,
+      teachers: ctx.teachers.map(p => p.names.join(" / ")), referrers: ctx.referrers.map(p => p.names.join(" / ")) } });
+    if (!res || !res.ok || !res.data) return { parsed: local, how: "local", why: res && res.error };
+    const ai = QuickAdd.fromAi(res.data, ctx);
+    // anything the AI left empty but the rules found is kept
+    for (const k of Object.keys(local)) if (!ai[k] && local[k]) ai[k] = local[k];
+    if (!res.data.status && local.status) ai.status = local.status;
+    return { parsed: ai, how: "ai" };
+  } catch (e) { return { parsed: local, how: "local", why: e.message }; }
+}
+function openQuickAdd(prefill = "") {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  openModal(`
+    <div class="modal-head"><h3>✨ ثبت سریع آزمون</h3><button class="icon-btn" id="mClose">✕</button></div>
+    <p class="small muted" style="margin-top:0">یک جمله بنویس${SR ? " یا 🎤 را بزن و بگو" : ""}؛ فرم آزمون پر می‌شود و با «ذخیره» ثبت می‌شود.</p>
+    <textarea id="quickText" rows="4" placeholder="${esc(QUICK_EXAMPLE)}">${esc(prefill)}</textarea>
+    <div class="modal-actions">
+      <button type="button" class="btn block" id="quickGo">بررسی</button>
+      ${SR ? `<button type="button" class="btn secondary" id="quickMic" aria-label="گفتن با صدا">🎤</button>` : ""}
+    </div>
+    <p class="small muted" id="quickHow">${syncCfg ? "" : "همگام‌سازی وصل نیست؛ جمله با قواعد ساده (بدون هوش مصنوعی) خوانده می‌شود."}</p>`);
+  $("#mClose").onclick = closeModal;
+  const ta = $("#quickText"); ta.focus();
+  if (SR) {
+    let rec = null;
+    $("#quickMic").onclick = () => {
+      if (rec) { rec.stop(); return; }
+      rec = new SR(); rec.lang = "fa-IR"; rec.interimResults = false;
+      rec.onresult = (ev) => { const said = Array.from(ev.results).map(r => r[0].transcript).join(" "); ta.value = (ta.value.trim() + " " + said).trim(); };
+      rec.onerror = (ev) => toast(ev.error === "not-allowed" ? "اجازهٔ میکروفون داده نشده" : "صدا شنیده نشد");
+      rec.onend = () => { rec = null; $("#quickMic") && ($("#quickMic").textContent = "🎤"); };
+      $("#quickMic").textContent = "⏹"; rec.start();
+    };
+  }
+  $("#quickGo").onclick = async () => {
+    const text = ta.value.trim(); if (!text) { toast("جمله را بنویس"); return; }
+    $("#quickGo").disabled = true; $("#quickGo").textContent = "در حال خواندن…";
+    const ctx = quickCtx(), { parsed, how } = await quickUnderstand(text, ctx);
+    if (!$("#quickText")) return; // closed meanwhile
+    quickConfirm(text, parsed, QuickAdd.resolve(parsed, ctx), how);
+  };
+}
+// who is who: pick an existing person or make a new one; skipped when everyone was found for sure
+function quickConfirm(text, parsed, found, how) {
+  const ROWS = [["applicant", "applicants", "متقاضی"], ["teacher", "teachers", "استاد"], ["referrer", "referrers", "معرف"]];
+  const needs = ROWS.filter(([k]) => found[k].name && !found[k].sure);
+  const pick = (k) => found[k].sure ? found[k].ids[0] : "";
+  if (!needs.length) return quickOpenForm(text, parsed, { applicant: pick("applicant"), teacher: pick("teacher"), referrer: pick("referrer") }, how);
+  const nameOf = (store, id) => nameOfRec(store, getPerson(store, id) || {});
+  openModal(`
+    <div class="modal-head"><h3>✨ این‌ها چه کسانی‌اند؟</h3><button class="icon-btn" id="mClose">✕</button></div>
+    <p class="small muted" style="margin-top:0">«${esc(text)}»</p>
+    <form id="quickWho">
+      ${ROWS.map(([k, store, label]) => {
+        const f = found[k]; if (!f.name && !(k === "applicant")) return "";
+        const opts = f.ids.map((id, i) => `<option value="${id}" ${i === 0 && f.sure ? "selected" : ""}>${esc(nameOf(store, id))}</option>`).join("");
+        return `<label>${label}${f.name ? ` <span class="small muted">(نوشته شده: ${esc(f.name)})</span>` : ""}</label>
+          <select name="${k}">
+            ${k === "applicant" ? "" : `<option value="">— بدون ${label} —</option>`}
+            ${opts}
+            ${f.name ? `<option value="new" ${!f.ids.length ? "selected" : ""}>➕ ${label} جدید: ${esc(f.name)}</option>` : ""}
+            ${k === "applicant" && !f.name ? `<option value="" selected>— در فرم انتخاب می‌کنم —</option>` : ""}
+          </select>`;
+      }).join("")}
+      <div class="modal-actions"><button type="submit" class="btn block">ادامه</button><button type="button" class="btn secondary" id="quickBack">برگشت</button></div>
+    </form>`);
+  $("#mClose").onclick = closeModal;
+  $("#quickBack").onclick = () => openQuickAdd(text);
+  $("#quickWho").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const fd = new FormData(ev.target), ids = {};
+    for (const [k, store] of ROWS) {
+      let v = fd.has(k) ? fd.get(k) : "";
+      if (v === "new") {
+        const sp = PhoneContacts.splitName(found[k].name), nm = contactNames({ name: found[k].name, ...sp });
+        const before = new Set(DATA[store].map(r => r.id));
+        await createRole(store, { ...nm, phone: k === "applicant" ? parsed.applicantPhone : "" });
+        await refreshAll();
+        v = (DATA[store].find(r => !before.has(r.id)) || {}).id || "";
+      }
+      ids[k] = v;
+    }
+    quickOpenForm(text, parsed, ids, how);
+  });
+}
+function quickOpenForm(text, parsed, ids, how) {
+  openExamForm(null, null, {
+    applicantId: ids.applicant || "", teacherId: ids.teacher || "", referrerId: ids.referrer || "",
+    examType: parsed.examType || "", examDateJ: parsed.dateJ, examTime: parsed.time || "",
+    status: parsed.status || "upcoming", amount: parsed.amount || 0, currency: parsed.currency || "", notes: parsed.notes || "",
+  });
+  const missing = [!parsed.examType && "نوع آزمون", !parsed.dateJ && "تاریخ", !ids.applicant && "متقاضی"].filter(Boolean);
+  $("#examForm").insertAdjacentHTML("afterbegin", `<div class="quick-src small">✨ ${how === "ai" ? "با هوش مصنوعی" : "با قواعد ساده"} از: «${esc(text)}»
+    ${missing.length ? `<br><b>پیدا نشد: ${missing.join("، ")}</b> — دستی پر کن.` : ""} بررسی کن و «ذخیره» را بزن.</div>`);
+  refreshAll().then(renderDashboard);
+}
+$("#btnQuick").addEventListener("click", () => openQuickAdd());
+$("#quickCard").addEventListener("click", () => openQuickAdd());
+
+/* ---------------------------------------------------------------------- */
 /* Boot                                                                    */
 /* ---------------------------------------------------------------------- */
 // «ثبت‌نام شده» no longer exists: such exams become «پیش‌رو» (once, on each device; the change syncs)

@@ -7,7 +7,7 @@ const { JSDOM, VirtualConsole } = require("jsdom");
 const { IDBFactory, IDBKeyRange } = require("fake-indexeddb");
 
 const ROOT = path.join(__dirname, "..", "..");
-const SCRIPTS = ["js/jalali.js", "js/datepick.js", "js/list.js", "js/scores.js", "js/contacts.js", "js/app.js"];
+const SCRIPTS = ["js/jalali.js", "js/datepick.js", "js/list.js", "js/scores.js", "js/contacts.js", "js/quickadd.js", "js/app.js"];
 const SYNC_URL = "https://script.google.com/macros/s/TEST/exec";
 
 const wait = (ms) => new Promise(r => setTimeout(r, ms));

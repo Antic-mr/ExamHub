@@ -3,7 +3,8 @@
   "private": true,
   "description": "ExamHub PWA — dev-only test setup (the app itself needs no build step)",
   "scripts": {
-    "test": "node --test --test-concurrency=1 \"tests/**/*.test.js\""
+    "test": "node --test --test-concurrency=1 \"tests/**/*.test.js\"",
+    "build:gs": "node apps-script/build.js"
   },
   "engines": {
     "node": ">=22.22"

@@ -18,11 +18,12 @@
 | `js/scores.js` | `Scores`: طرح نمرهٔ هر نوع آزمون (`schemeOf` از روی نام نوع)، فرم نمره (`formHtml/collect/wire`)، Overall خودکار، `summary`/`mainScore`، خواندن نتیجهٔ متنی قدیمی (`parseLegacy`). در Node هم `require` می‌شود |
 | `js/list.js` | `ListView`: لیست قابل مرتب‌سازی (جدول در دسکتاپ، کارت در موبایل، «نمایش بیشتر») |
 | `js/contacts.js` | `PhoneContacts`: Contact Picker (اندروید) + خواندن vCard (آیفون)، نرمال‌سازی شمارهٔ ایران |
+| `js/quickadd.js` | `QuickAdd`: فهم یک جمله (فارسی/انگلیسی) برای «ثبت سریع»: `parseLocal` (قواعد ساده، آفلاین)، `fromAi` (یکدست کردن جواب Gemini)، `resolve` (پیدا کردن متقاضی/استاد/معرف). بدون DOM؛ تست: `tests/quickadd.test.js` (قواعد + کل مسیر در jsdom، با AI ساختگی) |
 | `js/app.js` | کل منطق (یک IIFE بزرگ): IndexedDB، همگام‌سازی، رندر همهٔ صفحه‌ها و فرم‌ها |
 | `sw.js` | Service Worker (network-first) و کش پیش‌بارگذاری؛ **با هر تغییر فایل‌ها عدد `examhub-cache-vN` را زیاد کن** و فایل جدید را به لیست precache اضافه کن |. درخواست‌ها با `cache:"no-cache"` می‌روند (کش ۱۰ دقیقه‌ای GitHub Pages دور زده می‌شود) و با فعال شدن SW جدید صفحه یک بار خودکار reload می‌شود.
 | `manifest.webmanifest`, `icon-*.png` | نصب PWA |
 
-اسکریپت‌ها «کلاسیک» هستند (نه ES module)؛ ترتیب در `index.html`: jalali → datepick → list → scores → contacts → app.
+اسکریپت‌ها «کلاسیک» هستند (نه ES module)؛ ترتیب در `index.html`: jalali → datepick → list → scores → contacts → quickadd → app.
 
 ## مدل داده (IndexedDB، همه با `id`, `updatedAt`, و `deleted` برای حذف نرم)
 - `applicants`: `firstName,lastName` (فارسی، نام اصلی نمایش)`,firstNameEn,lastNameEn` (انگلیسی؛ در فرم‌ها اجباری، فقط وقتی نام فارسی نیست نمایش داده می‌شود)`,phone,email,passportNumber,birthDateJ,nationality,notes,createdAt`
@@ -82,6 +83,11 @@
 27. به‌روزرسانی روی گوشی: اپ هر بار که دوباره دیده می‌شود (visibilitychange) و هر ۱۵ دقیقه `reg.update()` می‌زند؛ SW تازه با `skipWaiting` جا می‌افتد و صفحه یک بار reload می‌شود، ولی اگر فرمی باز است، بعد از بستنش (`pendingReload`). GitHub Pages حدود یک دقیقه بعد از ادغام منتشر می‌کند.
 26. کنار هر «کپی» در پیام‌ها (و پنجرهٔ پیام یادآور) دکمهٔ «📤 اشتراک»: `navigator.share` (برگهٔ اشتراک گوشی، ارسال با هر اپ)؛ اگر مرورگر نداشت، کپی می‌کند.
 24. «سهم معرف» (`referrerFee`) روی هر آزمون، به همان واحد مبلغ آزمون؛ در فرم زیر مبلغ، در صفحهٔ شخص، Excel و ستون «سهم معرف» جدول معرف‌های گزارش. ستون آخر Exams در شیت.
+31. **ثبت سریع با یک جمله** (✨ در نوار بالا و کارت داشبورد): مالک جمله‌ای مثل «علی رضایی آیلتس آنلاین ۵ دی ساعت ۱۰، استاد شیبانی، معرف ربانی، ۲ میلیون» می‌نویسد (یا با 🎤 می‌گوید، اگر مرورگر SpeechRecognition دارد) → اگر همگام‌سازی وصل است، جمله با `action:"parse"` به همان Apps Script می‌رود که با Gemini (کلید در Script Properties: `GEMINI_API_KEY`، مدل اختیاری `GEMINI_MODEL`، پیش‌فرض `gemini-2.5-flash`) آن را JSON می‌کند؛ اگر نشد یا وصل نیست، `QuickAdd.parseLocal`. فیلدهای خالیِ جواب AI از قواعد ساده پر می‌شوند. به AI فقط جمله، انواع آزمون و نام استادها/معرف‌ها می‌رود؛ متقاضیان روی خود گوشی پیدا می‌شوند. اگر شخصی مطمئن پیدا نشد، صفحهٔ «این‌ها چه کسانی‌اند؟» (انتخاب از نامزدها یا ساخت جدید)؛ بعد همان فرم «آزمون جدید» پر شده (وضعیت پیش‌فرض: «پیش‌رو» اگر تاریخ دارد، وگرنه «متقاضی آزمون») باز می‌شود و ذخیره با خود مالک است. کد سمت Google `apps-script/Assistant.gs` است (بدون هیچ راز؛ مالک آن را کنار Code.gs می‌چسباند + یک خط اول `doPost`). توکن را با یک ping داخلی به `doPost` خودِ Code.gs چک می‌کند.
+
+32. **ربات تلگرام** برای همان ثبت سریع، داخل همان `apps-script/Assistant.gs` (روی سرور Google، پس فیلتر تلگرام مهم نیست): وبهوک = آدرس Web App + `?tg=TG_SECRET`؛ همیشه `HtmlService` (۲۰۰، نه ۳۰۲ که تلگرام را به تکرار وامی‌دارد) و تکراری‌ها با `update_id` در CacheService رد می‌شوند. فقط `TG_OWNER_ID` (یک یا چند شناسه با کاما؛ بی آن، ربات فقط شناسهٔ فرستنده را می‌گوید). جمله → `QuickAdd` (+ Gemini اگر کلید هست) روی داده‌های شیت → پیش‌نمایش با دکمه‌ها (اگر شخصی نامطمئن است: انتخاب نامزد / جدید / بدون) → ✅ ثبت. ردیف‌ها دقیقاً مثل `toRow` اپ ساخته و از راه اکشن `sync` خود Code.gs (با `EXAMHUB_TOKEN`) نوشته می‌شوند؛ اپ با همگام‌سازی بعدی می‌گیرد. `EH_SCHEMA` و `EH_STATUS_LABEL` در `assistant.src.js` کپی `SCHEMA`/`STATUS_LABEL` اپ‌اند: با تغییر آن‌ها این‌جا را هم عوض کن.
+   - `apps-script/Assistant.gs` **ساخته می‌شود** (`npm run build:gs`) از `js/jalali.js` + `js/quickadd.js` + `apps-script/assistant.src.js`؛ تست `tests/telegram-bot.test.js` آن را در یک Apps Script ساختگی اجرا می‌کند و اگر به‌روز نباشد شکست می‌خورد.
+   - Script Properties: `GEMINI_API_KEY`، `GEMINI_MODEL` (اختیاری)، `TG_BOT_TOKEN`، `TG_OWNER_ID`، `EXAMHUB_TOKEN`، `TG_SECRET` (خودکار با `setupTelegram`)، `WEBAPP_URL` (اختیاری).
 
 ## تست
 `npm install && npm test` (node:test + jsdom + fake-indexeddb، Node ≥ 22.22). پوشهٔ `tests/`: sync، statuses، jalali، smoke، scores، smart (۵۲ تست). `tests/helpers/mock-script.js` فقط پروتکل ping/sync را شبیه‌سازی می‌کند (Code.gs واقعی در مخزن نیست). برای عکس صفحه هنوز Chrome/playwright لازم است:
