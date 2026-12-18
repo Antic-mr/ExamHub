@@ -29,7 +29,12 @@
       <div class="stat"><div class="num" id="statDone">0</div><div class="lbl">آزمون داده‌شده</div></div>
       <div class="stat" id="statSuccessTile" style="cursor:pointer"><div class="num" id="statSuccess">0</div><div class="lbl">آزمون موفق</div></div>
     </div>
+    <div id="overdueBanner" class="card alert-card" hidden></div>
     <div id="overdueNote" class="card" style="display:none; cursor:pointer; font-size:13px; border-color:var(--warn)"></div>
+    <div id="smartCard" class="card" hidden>
+      <h2>یادآورها و هشدارها</h2>
+      <div id="smartList"></div>
+    </div>
     <div class="card">
       <h2>آزمون‌های امروز</h2>
       <div id="todayExams" class="empty">آزمونی برای امروز ثبت نشده.</div>
@@ -146,6 +151,7 @@
         <button class="btn secondary sm" id="btnExportExcel">خروجی Excel</button>
       </div>
       <div id="reportSummary" class="small muted mb8"></div>
+      <div id="reportDebts"></div>
       <div class="table-wrap"><table id="reportTable"><thead></thead><tbody></tbody></table></div>
     </div>
   </section>
@@ -166,6 +172,12 @@
       <input id="msgSearch" type="search" placeholder="جستجوی نام متقاضی یا شماره…" autocomplete="off" style="margin-bottom:6px"><select id="msgExamSelect"><option value="">— یک آزمون انتخاب کنید —</option></select>
     </div>
     <div class="card" id="msgArea" style="display:none">
+      <div class="msg-kind"><label>نوع پیام</label><select id="msgKind">
+        <option value="auto">بر اساس وضعیت</option>
+        <option value="dayBefore">یادآوری روز قبل</option>
+        <option value="morning">یادآوری صبح آزمون</option>
+        <option value="score">ثبت نتیجه / نمره</option>
+      </select></div>
       <div class="flex-between mb8">
         <h2 style="margin:0">پیام متقاضی</h2>
         <button class="btn ghost sm" data-copy="msgApplicant">کپی</button>
@@ -223,6 +235,8 @@
       <h2>دادهٔ قدیمی</h2>
       <p class="small muted">نام کاربری و رمزی که در توضیحات آزمون‌های واردشده («کاربری=… رمز=…») هست، به فیلدهای نام کاربری و رمز همان آزمون منتقل می‌شود. فقط آزمون‌هایی که این فیلدها را خالی دارند؛ توضیحات دست نمی‌خورد.</p>
       <button class="btn secondary block" id="btnCredsFromNotes">انتقال نام کاربری و رمز از توضیحات</button>
+      <p class="small muted" style="margin-top:12px">نتیجه‌های متنی قدیمی مثل <bdi dir="ltr">5=5.5/6/3.5/5.5</bdi> (کل = Reading/Listening/Speaking/Writing) به فیلدهای نمرهٔ همان آزمون منتقل می‌شوند. فقط آزمون‌هایی که نمره ندارند؛ متن نتیجه دست نمی‌خورد.</p>
+      <button class="btn secondary block" id="btnScoresFromResult">انتقال نتیجه‌های قدیمی به نمره‌ها</button>
     </div>
     </div>
     <div class="set-pane" data-set-pane="about">
@@ -258,6 +272,7 @@
 <script src="./js/jalali.js"></script>
 <script src="./js/datepick.js"></script>
 <script src="./js/list.js"></script>
+<script src="./js/scores.js"></script>
 <script src="./js/contacts.js"></script>
 <script src="./js/app.js"></script>
 </body>
