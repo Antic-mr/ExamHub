@@ -146,8 +146,8 @@ function findPhone(n) {
 /* ---------- status ---------- */
 const STATUS_WORDS = [
   ["cancelled", /کنسل شد|لغو شد|cancel/], ["success", /قبول شد|موفق شد/], ["awaiting", /منتظر نتیجه/],
-  ["done", /امتحان داد|آزمون داد|ازمون داد/], ["rescheduled", /تغییر تاریخ/], ["requested", /متقاضی|می ?خواد|میخواهد|درخواست/],
-  ["registered", /ثبت ?نام|ثبتنام|ثبت|رزرو|register|book/],
+  ["failed", /رد شد|قبول نشد|ناموفق/], ["done", /امتحان داد|آزمون داد|ازمون داد/], ["rescheduled", /تغییر تاریخ/], ["requested", /متقاضی|می ?خواد|میخواهد|درخواست/],
+  ["upcoming", /ثبت ?نام|ثبتنام|ثبت|رزرو|register|book/],
 ];
 
 /* ---------- people ---------- */
@@ -232,7 +232,7 @@ function parseLocal(text, ctx) {
     const mm = String(text).match(new RegExp(out.applicantName.split(" ").join("\\s+"), "i"));
     if (mm) out.applicantName = mm[0];
   }
-  if (!out.status) out.status = out.dateJ ? "registered" : "requested";
+  if (!out.status) out.status = out.dateJ ? "upcoming" : "requested";
   return out;
 }
 
@@ -244,7 +244,8 @@ function fromAi(raw, ctx) {
   const d = latin(s("date")).match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
   if (d) dateJ = s("calendar").toLowerCase().startsWith("g") || +d[1] >= 1900 ? fromGreg(+d[1], +d[2], +d[3]) : JAL.make(+d[1], +d[2], +d[3]);
   const t = latin(s("time")).match(/^(\d{1,2}):(\d{2})/);
-  const STATUSES = ["requested", "registered", "upcoming", "rescheduled", "done", "awaiting", "success", "suspended", "banned", "cancelled", "cancelled_by"];
+  const STATUSES = ["requested", "upcoming", "rescheduled", "done", "awaiting", "success", "failed", "suspended", "banned", "cancelled", "cancelled_by"];
+  const st = s("status") === "registered" ? "upcoming" : s("status");
   const type = (ctx.types || []).find(x => norm(x) === norm(s("examType"))) || findType(s("examType"), ctx.types);
   const phone = findPhone(norm(s("applicantPhone")));
   return {
@@ -253,7 +254,7 @@ function fromAi(raw, ctx) {
     teacher: s("teacher"), referrer: s("referrer"),
     amount: Math.round(Number(latin(raw.amount).toString().replace(/[^\d.]/g, "")) || 0),
     currency: /usd|dollar|دلار/i.test(s("currency")) ? "usd" : "",
-    status: STATUSES.includes(s("status")) ? s("status") : (dateJ ? "registered" : "requested"),
+    status: STATUSES.includes(st) ? st : (dateJ ? "upcoming" : "requested"),
     notes: s("notes"),
   };
 }

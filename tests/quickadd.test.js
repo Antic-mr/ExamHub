@@ -23,7 +23,7 @@ test("full Persian sentence with Persian digits", () => {
   assert.equal(p.time, "10:00");
   assert.equal(p.amount, 2000000);
   assert.equal(p.currency, "");
-  assert.equal(p.status, "registered");
+  assert.equal(p.status, "upcoming");
   assert.deepEqual([r.applicant.ids[0], r.applicant.sure], ["a1", true]);
   assert.deepEqual([r.teacher.ids[0], r.teacher.sure], ["t1", true]);
   assert.deepEqual([r.referrer.ids[0], r.referrer.sure], ["r1", true]);
@@ -80,12 +80,87 @@ test("a date without a year that has passed goes to next year", () => {
 });
 
 test("AI answer is normalised the same way", () => {
-  const p = Q.fromAi({ applicantName: "Reza Moradi", examType: "toefl", date: "2027-01-10", calendar: "gregorian", time: "8:30", amount: "2000000", currency: "toman", status: "registered" }, ctx);
+  const p = Q.fromAi({ applicantName: "Reza Moradi", examType: "toefl", date: "2027-01-10", calendar: "gregorian", time: "8:30", amount: "2000000", currency: "toman", status: "upcoming" }, ctx);
   assert.equal(p.examType, "TOEFL");
   assert.deepEqual(p.dateJ, [1405, 10, 20]);
   assert.equal(p.time, "08:30");
   assert.equal(p.amount, 2000000);
   const j = Q.fromAi({ applicantName: "x", date: "1405-10-05", calendar: "jalali", status: "weird" }, ctx);
   assert.deepEqual(j.dateJ, [1405, 10, 5]);
-  assert.equal(j.status, "registered");
+  assert.equal(j.status, "upcoming");
+  assert.equal(Q.fromAi({ status: "registered" }, ctx).status, "upcoming");
+});
+
+/* ---------- the whole flow in the app (jsdom) ---------- */
+const { boot } = require("./helpers/device");
+const { MockScript } = require("./helpers/mock-script");
+const devices = [];
+test.afterEach(() => { while (devices.length) devices.pop().close(); });
+
+async function setup(opts) {
+  const d = await boot(opts); devices.push(d);
+  await d.addPerson({ first: "سارا", last: "احمدی", phone: "09121112233", firstEn: "Sara" });
+  await d.addPerson({ first: "مهدی", last: "ربانی", phone: "09120003344", roles: ["teachers", "referrers"] });
+  return d;
+}
+async function quick(d, text) {
+  d.click('.tab-btn[data-view="dashboard"]');
+  d.click("#quickCard");
+  d.$("#quickText").value = text;
+  d.click("#quickGo");
+  await d.until(() => d.$("#examForm") || d.$("#quickWho"), "quick add to answer");
+}
+
+test("app: a sentence opens the exam form filled in, and saving stores it", async () => {
+  const d = await setup();
+  await quick(d, `سارا احمدی TOEFL ${d.jDate(3)} ساعت ۱۰ صبح استاد ربانی معرف ربانی ۲ میلیون`);
+  const f = d.$("#examForm");
+  assert.ok(f, "went straight to the form: everyone was found");
+  assert.match(f.querySelector(".quick-src").textContent, /با قواعد ساده/);
+  await d.submit("#examForm");
+  const [e] = await d.live("exams");
+  const [a] = await d.live("applicants"), [t] = await d.live("teachers"), [r] = await d.live("referrers");
+  assert.deepEqual([e.applicantId, e.examType, e.examTime, e.teacherId, e.referrerId, e.amount, e.status],
+    [a.id, "TOEFL", "10:00", t.id, r.id, 2000000, "upcoming"]);
+  assert.equal(d.window.Jalali.format(...e.examDateJ), d.jDate(3));
+});
+
+test("app: an unknown applicant is asked about and made on «ادامه»", async () => {
+  const d = await setup();
+  await quick(d, "نیما کرمی GRE فردا");
+  assert.ok(d.$("#quickWho"));
+  assert.equal(d.$('#quickWho [name="applicant"]').value, "new");
+  d.$("#quickWho").requestSubmit();
+  await d.until(() => d.$("#examForm"), "exam form");
+  const nima = (await d.live("applicants")).find(a => a.firstName === "نیما");
+  assert.ok(nima);
+  assert.equal(d.$('#examForm [name="applicantId"]').value, nima.id);
+});
+
+test("app: with sync on, the AI answer is used; an AI error falls back to the rules", async () => {
+  const server = new MockScript();
+  const d = await setup({ server });
+  await d.connect();
+  const handle = server.handle.bind(server), asked = [];
+  const AI = { applicantName: "سارا احمدی", examType: "GRE", date: "2027-01-10", calendar: "gregorian", time: "", teacher: "", referrer: "مهدی ربانی", amount: 150, currency: "usd", status: "upcoming", notes: "" };
+  server.handle = (b) => {
+    if (b.action !== "parse") return handle(b);
+    asked.push(b);
+    return b.token === server.token ? { ok: true, data: AI } : { ok: false, error: "unauthorized" };
+  };
+  await quick(d, "یه چیز آزاد که فقط هوش مصنوعی می‌فهمد");
+  let f = d.$("#examForm");
+  assert.match(f.querySelector(".quick-src").textContent, /با هوش مصنوعی/);
+  assert.equal(f.querySelector('[name="examType"]').value, "GRE");
+  assert.equal(f.querySelector('[name="examDateJStr"]').value, "1405/10/20");
+  assert.equal(f.querySelector('[name="currency"]').value, "usd");
+  const sent = asked[0];
+  assert.ok(sent, "the sentence went to the web app");
+  assert.ok(!JSON.stringify(sent).includes("09121112233"), "applicants are not sent to the AI");
+  d.click("#mClose");
+  server.handle = (b) => b.action === "parse" ? { ok: false, error: "no_ai_key" } : handle(b);
+  await quick(d, "سارا احمدی TOEFL فردا");
+  f = d.$("#examForm");
+  assert.match(f.querySelector(".quick-src").textContent, /با قواعد ساده/);
+  assert.equal(f.querySelector('[name="examType"]').value, "TOEFL");
 });
