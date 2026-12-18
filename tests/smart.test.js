@@ -247,3 +247,28 @@ test("reminder to tell the applicant and the teacher: marks per person, reset by
   assert.match(d.$("#smartList .notify-alert").textContent, /۲ پیام/);
   assert.deepEqual(d.errors.map(String), []);
 });
+
+test("applicant message follows Mahdi's sample line by line", async () => {
+  const d = await device();
+  const { a } = await people(d);
+  await d.addExam({ examType: "TOEFL", status: "upcoming", examDateJStr: d.jDate(5), examTime: "19:30", notes: "s" }, { applicantId: a.id });
+  const e = await byNote(d, "s");
+  d.click('.tab-btn[data-view="exams"]');
+  d.click(d.$(`#examsList [data-goto-msg="${e.id}"]`));
+  const lines = d.$("#msgApplicant").value.split("\n");
+  assert.equal(lines[0], "سلام سارا احمدی عزیز 🌹");
+  assert.equal(lines[1], "امیدوارم حالتون خوب باشه 😊");
+  assert.equal(lines[2], "جزئیات آزمونت 👇");
+  assert.equal(lines[3], "");
+  assert.equal(lines[4], "📝 آزمون: TOEFL");
+  assert.match(lines[5], /^📅 \S+ [۰-۹]+ \S+ [۰-۹]{4}$/);
+  assert.match(lines[6], /^🗓 [A-Z][a-z]+day, \d{1,2} [A-Z][a-z]+ \d{4}$/);
+  assert.equal(lines[7], "⏰ ساعت: ۱۹:۳۰");
+  assert.equal(lines[8], "📌 وضعیت: پیش‌رو");
+  assert.deepEqual(lines.slice(9), ["", "✅ لطفاً ۳۰ دقیقه قبل آماده باش", "🛂 پاسپورتت رو دم دستت بذار", "", "🍀 با آرزوی موفقیت 🌟"]);
+  // the day-before reminder keeps the same layout
+  const k = d.$("#msgKind"); k.value = "dayBefore"; k.dispatchEvent(new d.window.Event("change"));
+  const r = d.$("#msgApplicant").value.split("\n");
+  assert.equal(r[2], "جزئیات آزمونت 👇");
+  assert.equal(r.at(-1), "🍀 با آرزوی موفقیت 🌟");
+});

@@ -1435,17 +1435,19 @@ function buildMessages(e, kind = "auto") {
   const when = [...examDateLines(e), e.examTime ? `⏰ ساعت: ${faNum(e.examTime)}` : ""].filter(Boolean);
   const result = sc ? `📊 نمره: ${sc}` : e.result ? `📊 نتیجه: ${e.result}` : "";
   const center = /center|مرکز/i.test(type);
+  // tips in Mahdi's own words (his sample, Dec 2026); an exam at a centre asks to be there early instead
   const tips = center
-    ? ["📍 لطفاً حداقل ۳۰ دقیقه زودتر در محل آزمون باش", "🛂 پاسپورتت رو حتماً همراه داشته باش"]
-    : ["✅ لطفاً ۳۰ دقیقه قبل آماده باش", "💻 اینترنت، وب‌کم و میکروفون رو چک کن 🎧", "🛂 پاسپورتت رو دم دستت بذار"];
+    ? ["✅ لطفاً ۳۰ دقیقه زودتر در محل آزمون باش", "🛂 پاسپورتت رو همراهت داشته باش"]
+    : ["✅ لطفاً ۳۰ دقیقه قبل آماده باش", "🛂 پاسپورتت رو دم دستت بذار"];
   let intro, outro, body = [];
-  if (kind === "dayBefore") { intro = `⏰ یادآوری: فردا آزمون ${type} داری! 📚`; body = tips; outro = "😴 امشب خوب استراحت کن\n🍀 با آرزوی موفقیت، می‌ترکونی 💪🌟"; }
-  else if (kind === "morning") { intro = `☀️ صبح بخیر! امروز روز آزمون ${type}ـه 💪`; body = tips; outro = "🍀 آرامشت رو حفظ کن، مطمئنم عالی میشه 🌟✨"; }
+  // reminders keep the layout of the details message: intro, «جزئیات آزمونت 👇», details, tips, wish
+  if (kind === "dayBefore") { intro = `⏰ یادآوری: فردا آزمون ${type} داری 📚\nجزئیات آزمونت 👇`; body = tips; outro = "😴 امشب خوب استراحت کن\n🍀 با آرزوی موفقیت 🌟"; }
+  else if (kind === "morning") { intro = `☀️ صبح بخیر! امروز روز آزمونته 💪\nجزئیات آزمونت 👇`; body = tips; outro = "🍀 با آرزوی موفقیت 🌟"; }
   else if (kind === "score") {
     if (e.status === "success") { intro = `🎉🎉 تبریک! نتیجهٔ آزمون ${type} اومد 🥳`; outro = "👏 بهت افتخار می‌کنیم! 💐🌟"; }
     else if (e.status === "failed") { intro = `نتیجهٔ آزمون ${type} اومد 📩`; outro = "💪 ناراحت نباش، دفعهٔ بعد حتماً بهتر میشه 🌱\n🤝 ما کنارتیم"; }
     else { intro = `📩 نتیجهٔ آزمون ${type}`; outro = "🌹 هر سؤالی داشتی در خدمتم"; }
-  } else { intro = "امیدوارم حالت خوب باشه 😊\nجزئیات آزمونت 👇"; body = isOpen(e) || e.status === "requested" ? tips : []; outro = "🍀 با آرزوی موفقیت 🌟"; }
+  } else { intro = "امیدوارم حالتون خوب باشه 😊\nجزئیات آزمونت 👇"; body = isOpen(e) || e.status === "requested" ? tips : []; outro = "🍀 با آرزوی موفقیت 🌟"; }
 
   // null = line left out, "" = blank line; tidy() drops doubled blanks
   const tidy = (lines) => lines.filter(l => l !== null && l !== undefined)
