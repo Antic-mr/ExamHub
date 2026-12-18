@@ -75,7 +75,7 @@ test("exams: add through the applicant search box, with teacher and referrer", a
   // morning-of reminder with a ready message
   assert.ok(d.$(`#smartList [data-msg-exam="${e.id}"][data-msg-kind="morning"]`), "reminder for today's exam");
   d.click(d.$(`#smartList [data-msg-exam="${e.id}"]`));
-  assert.match(d.$("#msgQuick").value, /صبح بخیر/);
+  assert.match(d.$("#msgQuick").value, /امروز برگزار می‌شود/);
   d.click("#mClose");
 });
 
@@ -122,7 +122,7 @@ test("calendar, report and messages show the exam", async () => {
   sel.value = e.id; sel.dispatchEvent(new d.window.Event("change"));
   assert.equal(d.$("#msgArea").style.display, "block");
   const msg = d.$("#msgApplicant").value;
-  assert.match(msg, /سلام امیر نوری عزیز 🌹/);
+  assert.match(msg, /امیر نوری گرامی/);
   assert.match(msg, /پیش‌رو/);
   assert.match(msg, /📅 (شنبه|یکشنبه|دوشنبه|سه‌شنبه|چهارشنبه|پنج‌شنبه|جمعه) [۰-۹]+ \S+ [۰-۹]{4}/, "weekday + Shamsi date");
   assert.match(msg, /🗓 (Sun|Mon|Tues|Wednes|Thurs|Fri|Satur)day, \d{1,2} [A-Z][a-z]+ \d{4}/, "weekday + Gregorian date");
@@ -130,7 +130,7 @@ test("calendar, report and messages show the exam", async () => {
   assert.doesNotMatch(msg, /\n\n\n/);
   const kind = d.$("#msgKind");
   kind.value = "dayBefore"; kind.dispatchEvent(new d.window.Event("change"));
-  assert.match(d.$("#msgApplicant").value, /فردا آزمون TOEFL/);
+  assert.match(d.$("#msgApplicant").value, /آزمون TOEFL شما فردا برگزار خواهد شد/);
   assert.match(d.$("#msgTeacher").value, /استاد کاظمی/);
   assert.match(d.$("#msgReferrer").value, /امیر نوری/);
   assert.deepEqual(d.errors.map(String), []);
